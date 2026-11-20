@@ -5,6 +5,7 @@ from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
 from plans.models import Payment, Plan
+from users.models import User
 
 
 @pytest.fixture
@@ -76,3 +77,19 @@ def valid_payment(db, valid_user):
         payment_plan_name="mensal",
         user=valid_user,
     )
+
+
+@pytest.fixture
+def temporary_user_with_payment(db):
+    temporary_user = User.objects.create_user(
+        username="temporary_user",
+        email="temporary_user@gmail.com",
+        password="12345678",
+    )
+    Payment.objects.create(
+        payment_id="123456",
+        payment_plan_name="mensal",
+        user=temporary_user,
+    )
+
+    return temporary_user

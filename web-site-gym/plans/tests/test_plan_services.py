@@ -1,4 +1,6 @@
+import pytest
 from django.utils import timezone
+from core.exceptions import PaymentAlreadyUsed
 
 from plans.plans import PLANS
 from plans.services import (
@@ -7,7 +9,10 @@ from plans.services import (
     update_next_payment,
     update_plan,
     user_plan_is_active,
+    create_payment,
+    confirm_payment
 )
+from plans.models import Payment, Plan
 
 
 def test_plan_create_successful(valid_user, next_payment_data):
@@ -81,3 +86,40 @@ def test_return_user_plan_is_active_is_false(valid_user, inactive_plan):
 def test_user_plan_is_active_when_no_plan(valid_user):
     plan_state = user_plan_is_active(valid_user)
     assert plan_state is False
+
+
+def test_when_create_payment_OK(valid_user):
+    payment: Payment = create_payment(valid_user, "123456", "mensal")
+
+    assert payment.user == valid_user
+    assert payment.payment_id == "123456"
+    assert payment.payment_plan_name == "mensal"
+
+
+def test_when_create_payment_raise_integrityError(valid_user, temporary_user_with_payment):
+    with pytest.raises(PaymentAlreadyUsed, match="This payment was already used"):
+        create_payment(valid_user, "123456", "mensal")
+
+
+def test_when_confirm_payment_already_has_plan_just_update(valid_user, invalid_plan):
+    plan: Plan = confirm_payment(valid_user, "123456", "mensal")
+
+    assert plan.user == valid_user
+    assert plan.kind_plan == "mensal"
+    assert plan.expected_payment == timezone.now().date()
+    assert plan.is_active is True
+    assert plan.is_valid is True
+
+
+def test_confirm_payment_create_a_plan_when_do_not_have(valid_user, next_payment_data):
+    assert Plan.objects.filter(user=valid_user).exists() is False
+
+    plan: Plan = confirm_payment(valid_user, "123456", "mensal")
+
+    assert Plan.objects.filter(user=valid_user).exists() is True
+    assert plan.user == valid_user
+    assert plan.kind_plan == "mensal"
+    assert plan.expected_payment == next_payment_data(timezone.now().date())
+    assert plan.is_valid is True
+    assert plan.is_active is True
+
