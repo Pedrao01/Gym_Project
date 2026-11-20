@@ -1,5 +1,6 @@
 from datetime import date
 
+import decouple
 from dateutil.relativedelta import relativedelta
 from decouple import config
 from django.core.exceptions import ObjectDoesNotExist
@@ -8,6 +9,8 @@ from django.utils import timezone
 
 from core.exceptions import PaymentAlreadyUsed
 from users.models import User
+
+from mercadopago.webhook import WebhookSignatureValidator, InvalidWebhookSignatureError
 
 from .models import Payment, Plan
 from .plans import PLANS
@@ -45,10 +48,12 @@ def create_preference(plan_id: str, user: User):
     return payment
 
 
-def get_payment_mercadopago(payment_id: int) -> dict:
+def get_payment_mercadopago(payment_id: int) -> dict | None:
     sdk = get_sdk()
 
     request = sdk.payment().get(payment_id=payment_id)
+    if request.get("status") == 404:
+        return None
 
     return request["response"]
 
@@ -144,3 +149,14 @@ def confirm_payment(user: User, payment_id: str, plan_kind: str):
         plan = create_plan(user, plan_kind)
 
         return plan
+
+
+def check_validation_webhook(request: dict):
+    secret = decouple.config("MERCADOPAGO_WEBHOOK_SECRET")
+
+    WebhookSignatureValidator.validate(
+        request.headers.get("x-signature"),
+        request.headers.get("x-request-id"),
+        request.data.get("data").get("id"),
+        secret,
+    )
