@@ -7,14 +7,16 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from core.exceptions import PaymentAlreadyUsed
+from core.exceptions import PaymentAlreadyUsed, IdDoesNotExists, IncorrectToken, MPUnavailable
 from users.models import User
 
-from mercadopago.webhook import WebhookSignatureValidator, InvalidWebhookSignatureError
+from mercadopago.webhook import WebhookSignatureValidator
 
 from .models import Payment, Plan
 from .plans import PLANS
 from .utils import get_sdk
+
+from requests.exceptions import RequestException
 
 
 def create_preference(plan_id: str, user: User):
@@ -48,14 +50,21 @@ def create_preference(plan_id: str, user: User):
     return payment
 
 
-def get_payment_mercadopago(payment_id: int) -> dict | None:
+def get_payment_mercadopago(payment_id: int) -> dict:
     sdk = get_sdk()
 
-    request = sdk.payment().get(payment_id=payment_id)
-    if request.get("status") == 404:
-        return None
-
-    return request["response"]
+    try:
+        request = sdk.payment().get(payment_id=payment_id)
+    except RequestException as e:
+        raise MPUnavailable("MP unavailable") from e
+    status = request.get("status")
+    if status == 200:
+        return request["response"]
+    if status == 404:
+        raise IdDoesNotExists("id-not-found")
+    if status in (401, 403):
+        raise IncorrectToken("incorrect-token")
+    raise MPUnavailable(f"MP unavailable - status: {status}")
 
 
 def update_plan(user: User, plan_kind: str):
