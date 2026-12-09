@@ -1,6 +1,9 @@
 import pytest
 from django.utils import timezone
 from core.exceptions import PaymentAlreadyUsed
+from unittest.mock import patch
+from requests.exceptions import RequestException
+from core.exceptions import MPUnavailable, IdDoesNotExists, IncorrectToken
 
 from plans.plans import PLANS
 from plans.services import (
@@ -10,7 +13,8 @@ from plans.services import (
     update_plan,
     user_plan_is_active,
     create_payment,
-    confirm_payment
+    confirm_payment,
+    get_payment_mercadopago
 )
 from plans.models import Payment, Plan
 
@@ -123,3 +127,47 @@ def test_confirm_payment_create_a_plan_when_do_not_have(valid_user, next_payment
     assert plan.is_valid is True
     assert plan.is_active is True
 
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_success(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 200, "response": {"id": 123456}}
+
+    assert get_payment_mercadopago(123456) == {"id": 123456}
+
+
+@patch("plans.services.get_sdk", sideeffect=RequestException("Simulate Error"))
+def test_get_payment_mercadopago_raises_RequestException(mock_mp_get):
+    with pytest.raises(MPUnavailable):
+        get_payment_mercadopago(123456)
+
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_raises_IdDoesNotExists(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 404, "response": {"id": 123456}}
+
+    with pytest.raises(IdDoesNotExists):
+        get_payment_mercadopago(999999)
+
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_raises_IncorrectToken(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 401, "response": {"id": 123456}}
+
+    with pytest.raises(IncorrectToken):
+        get_payment_mercadopago(123456)
+
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 403, "response": {"id": 123456}}
+
+    with pytest.raises(IncorrectToken):
+        get_payment_mercadopago(123456)
+
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_raises_MPUnavailable(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {
+        "status": "any_other_status",
+        "response": {"id": 123456},
+    }
+
+    with pytest.raises(MPUnavailable):
+        get_payment_mercadopago(123456)

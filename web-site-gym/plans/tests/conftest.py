@@ -1,11 +1,14 @@
 from datetime import date
 
+
 import pytest
 from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
 from plans.models import Payment, Plan
 from users.models import User
+
+from unittest.mock import patch
 
 
 @pytest.fixture
@@ -93,3 +96,8 @@ def temporary_user_with_payment(db):
     )
 
     return temporary_user
+
+
+@pytest.fixture
+def payload_webhook(valid_user):
+    return {"user_id": str(valid_user.id), "data": {"id": "123456"}}
