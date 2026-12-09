@@ -1,9 +1,18 @@
-from django.utils import timezone
+from unittest.mock import patch
 
+import pytest
+from django.utils import timezone
+from requests.exceptions import RequestException
+
+from core.exceptions import IdDoesNotExists, IncorrectToken, MPUnavailable, PaymentAlreadyUsed
+from plans.models import Payment, Plan
 from plans.plans import PLANS
 from plans.services import (
     cancel_plan,
+    confirm_payment,
+    create_payment,
     create_plan,
+    get_payment_mercadopago,
     update_next_payment,
     update_plan,
     user_plan_is_active,
@@ -81,3 +90,84 @@ def test_return_user_plan_is_active_is_false(valid_user, inactive_plan):
 def test_user_plan_is_active_when_no_plan(valid_user):
     plan_state = user_plan_is_active(valid_user)
     assert plan_state is False
+
+
+def test_when_create_payment_OK(valid_user):
+    payment: Payment = create_payment(valid_user, "123456", "mensal")
+
+    assert payment.user == valid_user
+    assert payment.payment_id == "123456"
+    assert payment.payment_plan_name == "mensal"
+
+
+def test_when_create_payment_raise_integrityError(valid_user, temporary_user_with_payment):
+    with pytest.raises(PaymentAlreadyUsed, match="This payment was already used"):
+        create_payment(valid_user, "123456", "mensal")
+
+
+def test_when_confirm_payment_already_has_plan_just_update(valid_user, invalid_plan):
+    plan: Plan = confirm_payment(valid_user, "123456", "mensal")
+
+    assert plan.user == valid_user
+    assert plan.kind_plan == "mensal"
+    assert plan.expected_payment == timezone.now().date()
+    assert plan.is_active is True
+    assert plan.is_valid is True
+
+
+def test_confirm_payment_create_a_plan_when_do_not_have(valid_user, next_payment_data):
+    assert Plan.objects.filter(user=valid_user).exists() is False
+
+    plan: Plan = confirm_payment(valid_user, "123456", "mensal")
+
+    assert Plan.objects.filter(user=valid_user).exists() is True
+    assert plan.user == valid_user
+    assert plan.kind_plan == "mensal"
+    assert plan.expected_payment == next_payment_data(timezone.now().date())
+    assert plan.is_valid is True
+    assert plan.is_active is True
+
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_success(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 200, "response": {"id": 123456}}
+
+    assert get_payment_mercadopago(123456) == {"id": 123456}
+
+
+@patch("plans.services.get_sdk", sideeffect=RequestException("Simulate Error"))
+def test_get_payment_mercadopago_raises_RequestException(mock_mp_get):
+    with pytest.raises(MPUnavailable):
+        get_payment_mercadopago(123456)
+
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_raises_IdDoesNotExists(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 404, "response": {"id": 123456}}
+
+    with pytest.raises(IdDoesNotExists):
+        get_payment_mercadopago(999999)
+
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_raises_IncorrectToken(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 401, "response": {"id": 123456}}
+
+    with pytest.raises(IncorrectToken):
+        get_payment_mercadopago(123456)
+
+    mock_mp_get.return_value.payment.return_value.get.return_value = {"status": 403, "response": {"id": 123456}}
+
+    with pytest.raises(IncorrectToken):
+        get_payment_mercadopago(123456)
+
+
+@patch("plans.services.get_sdk")
+def test_get_payment_mercadopago_raises_MPUnavailable(mock_mp_get):
+    mock_mp_get.return_value.payment.return_value.get.return_value = {
+        "status": "any_other_status",
+        "response": {"id": 123456},
+    }
+
+    with pytest.raises(MPUnavailable):
+        get_payment_mercadopago(123456)

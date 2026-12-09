@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { getPaymentStatus, createPayment, cancelPlan, confirmPayment} from '../services/api';
+import { useState, useEffect, useRef } from 'react';
+import { getPaymentStatus, createPayment, cancelPlan, confirmPayment } from '../services/api';
+import { pollPaymentConfirmation } from '../utils/pollPaymentConfirmation';
 
 const PLANS = [
   { id: 'mensal', name: 'Mensal', price: 'R$50', period: '/mês', features: 'Acesso completo · Sem fidelidade' },
@@ -12,74 +13,64 @@ export default function Pagamentos() {
   const [status, setStatus] = useState(null);
   const [msg, setMsg] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  const mountedRef = useRef(false);
+  const initStartedRef = useRef(false);
 
   useEffect(() => {
-  const init = async () => {
-    setLoading(true);
+    mountedRef.current = true;
 
-    const params = new URLSearchParams(window.location.search); // lê da URL real
-    const paymentStatus = params.get('status');
+    const init = async () => {
+      setLoading(true);
 
-    // 1. Verifica se já tem plano ativo
-    const { ok, data: currentStatus } = await getPaymentStatus();
-    if (ok && currentStatus) {
-      setStatus(currentStatus); // já tem plano, só exibe
-      setLoading(false);
-      if (currentStatus.is_active) {
-        return;
-      }
-    }
-    // 2. Se não tem plano ativo, verifica se veio um pagamento da URL
-    if (!paymentStatus || confirmed) {
-      setLoading(false);
-      return;
-    }
+      const params = new URLSearchParams(window.location.search);
+      const paymentId = params.get('payment_id');
+      const cameFromCheckout = Boolean(paymentId || params.get('status'));
 
-    setConfirmed(true);
+      try {
+        const { ok, data: currentStatus } = await getPaymentStatus();
+        if (ok && currentStatus) setStatus(currentStatus);
 
-    // 3. Confirma o pagamento com o backend
-//     const plan = PLANS.find(p => p.id === selectedPlan);
-    const planId = localStorage.getItem('selectedPlan') || selectedPlan
-    const plan = PLANS.find(p => p.id === planId)
-    localStorage.removeItem('selectedPlan')
-    const paymentId = params.get('payment_id');
-    const status = params.get('status')
+        if (!cameFromCheckout) return;
 
-    if (status === 'approved') {
-        const { httpStatus, data } = await confirmPayment(paymentId);
-
-        if (httpStatus === 200) {
-          setMsg({ type: 'success', text: '✅ Pagamento aprovado! Seu plano já está ativo.' });
-          setStatus(data);
-        } else if (httpStatus === 202) {
-          setMsg({ type: 'warning', text: '⏳ Pagamento pendente. Aguarde a confirmação.' });
-        } else if (httpStatus === 400) {
-          if (data?.code === 'payment_already_used') {
-            setMsg({type: 'error', text: 'Este pagamento já foi registrado'})
-          } else {
-            setMsg({type: 'error', text: '❌ Pagamento não aprovado. Tente novamente.'})
-          }
+        if (!paymentId) {
+          setMsg({ type: 'error', text: '❌ Pagamento não concluído. Tente novamente.' });
+          return;
         }
-        if (data?.plan_name && data?.is_active === true) setStatus(data);
-    } else {
-        setMsg({ type: 'error', text: '❌ Falha em efetuar o pagamento. Tente novamente.'})
+
+        setMsg({ type: 'warning', text: '⏳ Confirmando seu pagamento...' });
+        const result = await pollPaymentConfirmation({
+          confirm: confirmPayment,
+          paymentId,
+          isCancelled: () => !mountedRef.current,
+        });
+        if (!result) return;
+
+        setMsg({ type: result.type, text: result.text });
+        if (result.plan) setStatus(result.plan);
+      } catch {
+        if (cameFromCheckout) {
+          setMsg({ type: 'error', text: '❌ Não foi possível confirmar o pagamento. Tente novamente.' });
+        }
+      } finally {
+        if (cameFromCheckout && mountedRef.current) window.history.replaceState({}, '', '/');
+        setLoading(false);
+      }
+    };
+
+    if (!initStartedRef.current) {
+      initStartedRef.current = true;
+      init();
     }
 
-    // 4. Limpa a URL independente do resultado
-    window.history.replaceState({}, '', '/');
-    setLoading(false);
-  };
-
-  init();
-}, []); // roda na montagem (paymentStatus vem da URL, já está disponível)
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleCheckout = async () => {
     setLoading(true);
     setMsg(null);
-    const plan = PLANS.find(p => p.id === selectedPlan)
-    localStorage.setItem('selectedPlan', plan.id)
-    const { httpStatus, data } = await createPayment(plan.id);
+    const { httpStatus, data } = await createPayment(selectedPlan);
     if (httpStatus === 200 && data.init_point) {
       window.location.href = data.init_point;
     } else {
@@ -101,18 +92,6 @@ export default function Pagamentos() {
     } else {
       setMsg({ type: 'error', text: '❌ Erro ao cancelar plano.' });
     }
-  };
-
-  const statusColor = {
-    approved: 'bg-green-50 text-green-700',
-    pending: 'bg-amber-50 text-amber-700',
-    cancelled: 'bg-red-50 text-red-600',
-  };
-
-  const statusLabel = {
-    approved: 'Ativo',
-    pending: 'Pendente',
-    cancelled: 'Cancelado',
   };
 
   return (

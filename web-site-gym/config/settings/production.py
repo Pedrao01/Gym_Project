@@ -1,7 +1,7 @@
 import sentry_sdk
 from decouple import config
 
-from .base import *  # noqa: F401, 403
+from .base import *  # noqa: F401, F403
 
 DEBUG = False
 ALLOWED_HOSTS = config("ALLOWED_HOSTS", cast=Csv())

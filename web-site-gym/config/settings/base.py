@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import logging
 from pathlib import Path
 
 from celery.schedules import crontab
@@ -149,7 +150,7 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATE": {"anon": "100/day", "user": "1000/day"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "100/day", "user": "1000/day"},
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework_simplejwt.authentication.JWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
@@ -169,4 +170,18 @@ CELERY_BEAT_SCHEDULE = {
         "task": "plans.tasks.check_expired_plans",
         "schedule": crontab(minute="0", hour="0"),
     }
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_logger": False,
+    "formatters": {
+        "simples": {"format": "%(asctime)s %(leavelname)s %(name)s %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simples"},
+    },
+    "logger": {
+        "plans": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
 }

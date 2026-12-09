@@ -33,7 +33,7 @@ class Payment(models.Model):
 
     class KindPlan(models.TextChoices):
         MONTHLY = "mensal", "Mensal"
-        QUARTERLY = "trimestal", "Trimestral"
+        QUARTERLY = "trimestral", "Trimestral"
         ANNUAL = "anual", "Anual"
 
     payment_id = models.CharField(max_length=20, unique=True, null=False)

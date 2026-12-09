@@ -1,12 +1,15 @@
 from datetime import date
 
+import decouple
 from dateutil.relativedelta import relativedelta
 from decouple import config
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from mercadopago.webhook import WebhookSignatureValidator
+from requests.exceptions import RequestException
 
-from core.exceptions import PaymentAlreadyUsed
+from core.exceptions import IdDoesNotExists, IncorrectToken, MPUnavailable, PaymentAlreadyUsed
 from users.models import User
 
 from .models import Payment, Plan
@@ -48,9 +51,18 @@ def create_preference(plan_id: str, user: User):
 def get_payment_mercadopago(payment_id: int) -> dict:
     sdk = get_sdk()
 
-    request = sdk.payment().get(payment_id=payment_id)
-
-    return request["response"]
+    try:
+        request = sdk.payment().get(payment_id=payment_id)
+    except RequestException as e:
+        raise MPUnavailable("MP unavailable") from e
+    status = request.get("status")
+    if status == 200:
+        return request["response"]
+    if status == 404:
+        raise IdDoesNotExists("id-not-found")
+    if status in (401, 403):
+        raise IncorrectToken("incorrect-token")
+    raise MPUnavailable(f"MP unavailable - status: {status}")
 
 
 def update_plan(user: User, plan_kind: str):
@@ -144,3 +156,14 @@ def confirm_payment(user: User, payment_id: str, plan_kind: str):
         plan = create_plan(user, plan_kind)
 
         return plan
+
+
+def check_validation_webhook(request: dict):
+    secret = decouple.config("MERCADOPAGO_WEBHOOK_SECRET")
+
+    WebhookSignatureValidator.validate(
+        request.headers.get("x-signature"),
+        request.headers.get("x-request-id"),
+        request.data.get("data").get("id"),
+        secret,
+    )

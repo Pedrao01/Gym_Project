@@ -1,16 +1,25 @@
+import logging
+
 from django.core.exceptions import ObjectDoesNotExist
+from mercadopago.webhook import InvalidWebhookSignatureError
+from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView, Response, status
 
-from core.exceptions import PaymentAlreadyUsed
+from core.exceptions import IdDoesNotExists, MercadoPagoError, PaymentAlreadyUsed
+from users.models import User
 
-from .models import Plan
+from .models import Payment, Plan
+from .serializers import WebhookPayloadSerializer
 from .services import (
     cancel_plan,
+    check_validation_webhook,
     confirm_payment,
     create_preference,
     get_payment_mercadopago,
     user_plan_is_active,
 )
+
+logger = logging.getLogger(__name__)
 
 
 #  Rota: /gym/plan-payment/
@@ -32,27 +41,69 @@ class PlanView(APIView):
 #  Rota: /gym/payments/confirm/
 class PaymentConfirmView(APIView):
     def post(self, request) -> Response:
-        payment_id = request.data.get("payment_id")
+
+        payment_id: str = request.data.get("payment_id")
+        user = request.user
         if not payment_id or payment_id is None:
             return Response({"error": "PaymentId no provide"}, status=status.HTTP_400_BAD_REQUEST)
-        payment = get_payment_mercadopago(int(payment_id))
+        try:
+            payment_id: int = int(payment_id)
+            if payment_id < 0:
+                raise ValueError
+        except (ValueError, TypeError):
+            return Response({"error": "Invalid payment id"}, status=status.HTTP_400_BAD_REQUEST)
 
-        user = request.user
-        payment_user_id = payment["additional_info"]["items"][0]["id"]
-        if payment_user_id != str(user.id):
+        try:
+            payment = get_payment_mercadopago(payment_id)
+        except IdDoesNotExists:
+            logger.warning(
+                "Payment error: payment_id=%s motive=%s",
+                payment_id,
+                "id does not exists",
+            )
             return Response(
-                {"error": "The payment ID is not the same as the user ID"},
+                {"error": "Payment ID not found", "code": "not_payment"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except MercadoPagoError as e:
+            logger.error(
+                "Confirm Payment Error: user_id=%s payment_id=%s motive=%s",
+                user.id,
+                payment_id,
+                str(e),
+            )
+            return Response(
+                {"error": "MP Internal Error", "code": "internal_error"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        try:
+            payment_user_id = payment["additional_info"]["items"][0]["id"]
+        except (KeyError, IndexError, TypeError):
+            logger.info(
+                "It is not from your app: payment_id=%s user_id=%s",
+                payment_id,
+                user.id,
+            )
+            return Response(
+                {"error": "Not is from your app", "code": "not_my_app"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if payment["status"] != "approved":
-            return Response({"error": "Invalid payment"}, status=status.HTTP_400_BAD_REQUEST)
+        if payment_user_id != str(user.id):
+            logger.warning(
+                "Payment of another user: payment_id=%s user_id=%s",
+                payment_id,
+                user.id,
+            )
+            return Response(
+                {"error": "The payment ID is not the same as the user ID", "code": "not_your_payment"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        plan_kind = payment["additional_info"]["items"][0]["category_id"]
+        exist_payment = Payment.objects.filter(payment_id=payment_id).exists()
 
-        try:
-            plan = confirm_payment(user, payment_id, plan_kind)
-
+        if payment["status"] == "approved" and exist_payment:
+            plan = user.plan
             return Response(
                 {
                     "plan_name": plan.kind_plan,
@@ -61,26 +112,146 @@ class PaymentConfirmView(APIView):
                 },
                 status=status.HTTP_200_OK,
             )
+        if payment["status"] == "pending":
+            return Response({"status": "Payment pending", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED)
+
+        if payment["status"] == "approved" and not exist_payment:
+            return Response(
+                {"status": "Processing payment", "code": "payment_processing"}, status=status.HTTP_202_ACCEPTED
+            )
+
+        if payment["status"] == "in_process":
+            return Response({"status": "Payment in process", "code": "Processing"}, status=status.HTTP_202_ACCEPTED)
+
+        if payment["status"] == "rejected":
+            return Response(
+                {"error": "Rejected payment", "code": "payment_rejected"}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if payment["status"] == "cancelled":
+            return Response(
+                {"error": "Payment cancelled", "code": "payment_cancelled"}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        logger.error(
+            "Unexpected error: payment_id=%s status=%s user_id=%s",
+            payment_id,
+            payment["status"],
+            user.id,
+        )
+        return Response({"error": "Internal server error"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class WebhookView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = []
+    authentication_classes = []
+
+    def post(self, request) -> Response:
+
+        event_type = request.GET.get("type")
+
+        if event_type != "payment":
+            return Response({"error": "type is not payment"}, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = WebhookPayloadSerializer(data=request.data)
+
+        if not serializer.is_valid():
+            logger.warning(
+                "webhook ignored: motive=%s",
+                "payment_not_provide",
+            )
+            return Response({"error": "Invalid request"}, status=status.HTTP_200_OK)
+
+        data = serializer.validated_data["data"]
+        payment_id = data["id"]
+
+        try:
+            check_validation_webhook(request)
+        except InvalidWebhookSignatureError:
+            logger.warning(
+                "webhook ignored: x-request-id=%s id=%s",
+                request.headers.get("x-request-id"),
+                type(payment_id),
+            )
+            return Response({"error": "Invalid WebHook Signature"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            result_payment = get_payment_mercadopago(payment_id)
+
+        except IdDoesNotExists:
+            logger.warning(
+                "webhook ignored: payment_id=%s motive=%s",
+                payment_id,
+                "id does not exists",
+            )
+            return Response({"error": "payment not found"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        except MercadoPagoError as e:
+            logger.error(
+                "webhook ignored: payment_id=%s motive=%s",
+                payment_id,
+                str(e),
+            )
+            return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        if result_payment.get("status") != "approved":
+            logger.info(
+                "webhook ignored: payment_id=%s motive=%s status=%s",
+                payment_id,
+                "payment_not_approved",
+                result_payment.get("status"),
+            )
+            return Response({"error": "payment not approved"}, status=status.HTTP_200_OK)
+
+        try:
+            payment_user_id = result_payment["additional_info"]["items"][0]["id"]
+            plan_kind = result_payment["additional_info"]["items"][0]["category_id"]
+        except (KeyError, IndexError, TypeError):
+            logger.warning(
+                "webhook ignored: payment_id=%s motive=%s",
+                payment_id,
+                "not_from_app",
+            )
+            return Response({"error": "payment is not provide from app"}, status=status.HTTP_200_OK)
+
+        try:
+            user = User.objects.get(id=payment_user_id)
+        except (ObjectDoesNotExist, ValueError):
+            logger.error(
+                "webhook ignored: payment_id=%s motive=%s",
+                payment_id,
+                "user_not_found",
+            )
+            return Response({"error": "User doesn't exists"}, status=status.HTTP_200_OK)
+
+        try:
+            plan: Plan = confirm_payment(user, str(payment_id), plan_kind)
+
+            logger.info(
+                "webhook success: payment_id=%s user_id=%s plan_status=%s",
+                payment_id,
+                user.id,
+                plan.is_active,
+            )
+
+            return Response(
+                {"code": "plan_activated"},
+                status=status.HTTP_201_CREATED,
+            )
 
         except PaymentAlreadyUsed:
-
-            if Plan.objects.filter(user=user).exists():
-                plan = user.plan
-                return Response(
-                    {
-                        "code": "payment_already_used",
-                        "plan_name": plan.kind_plan,
-                        "expires_at": plan.expected_payment,
-                        "is_active": plan.is_active,
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            logger.info(
+                "webhook ignored: payment_id=%s motive=%s",
+                payment_id,
+                "payment_already_used",
+            )
             return Response(
                 {
                     "code": "payment_already_used",
                     "error": "This payment already was used",
                 },
-                status=status.HTTP_400_BAD_REQUEST,
+                status=status.HTTP_200_OK,
             )
 
 
