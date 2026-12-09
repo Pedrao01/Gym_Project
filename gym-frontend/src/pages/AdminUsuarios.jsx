@@ -10,7 +10,8 @@ export default function AdminUsuarios() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  // Começa carregando: a busca inicial roda ao montar
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState(null);
 
   const fetchStats = async () => {
@@ -18,20 +19,35 @@ export default function AdminUsuarios() {
     if (ok) setStats(data);
   };
 
+  const showUsers = (data) => {
+    setUsers(data.results || []);
+    setTotal(data.count || 0);
+    setTotalPages(Math.ceil((data.count || 0) / 10));
+  };
+
   const fetchUsers = async (p = 1, s = '') => {
     setLoading(true);
     const { ok, data } = await listUsers(p, s);
-    if (ok) {
-      setUsers(data.results || []);
-      setTotal(data.count || 0);
-      setTotalPages(Math.ceil((data.count || 0) / 10));
-    }
+    if (ok) showUsers(data);
     setLoading(false);
   };
 
   useEffect(() => {
-    fetchStats();
-    fetchUsers(1, '');
+    let ignore = false;
+
+    getAdminStats().then(({ ok, data }) => {
+      if (!ignore && ok) setStats(data);
+    });
+
+    listUsers(1, '').then(({ ok, data }) => {
+      if (ignore) return;
+      if (ok) showUsers(data);
+      setLoading(false);
+    });
+
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const handleSearch = () => {
