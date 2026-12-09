@@ -1,22 +1,22 @@
+from unittest.mock import patch
+
 import pytest
 from django.utils import timezone
-from core.exceptions import PaymentAlreadyUsed
-from unittest.mock import patch
 from requests.exceptions import RequestException
-from core.exceptions import MPUnavailable, IdDoesNotExists, IncorrectToken
 
+from core.exceptions import IdDoesNotExists, IncorrectToken, MPUnavailable, PaymentAlreadyUsed
+from plans.models import Payment, Plan
 from plans.plans import PLANS
 from plans.services import (
     cancel_plan,
+    confirm_payment,
+    create_payment,
     create_plan,
+    get_payment_mercadopago,
     update_next_payment,
     update_plan,
     user_plan_is_active,
-    create_payment,
-    confirm_payment,
-    get_payment_mercadopago
 )
-from plans.models import Payment, Plan
 
 
 def test_plan_create_successful(valid_user, next_payment_data):

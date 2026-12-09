@@ -1,14 +1,13 @@
 from datetime import timedelta
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
+from mercadopago.webhook import InvalidWebhookSignatureError
 from rest_framework import status
 
-from mercadopago.webhook import InvalidWebhookSignatureError
 from core.exceptions import IdDoesNotExists, MercadoPagoError
-
 from plans.models import Payment, Plan
 from plans.tasks import check_expired_plans
 
@@ -59,12 +58,12 @@ class TestPaymentConfirm:
         [
             {"status": "approved", "additional_info": {"id": "123"}},
             {"status": "approved", "additional_info": {"items": ""}},
-            {"status": "approved", "additional_info": "not_dict_TypeError"}
-        ]
+            {"status": "approved", "additional_info": "not_dict_TypeError"},
+        ],
     )
     @patch("plans.views.get_payment_mercadopago")
     def test_try_access_payment_user_id_throws_KeyError_IndexError_TypeError(
-            self, mock_mp, invalid_data, authenticated_client
+        self, mock_mp, invalid_data, authenticated_client
     ):
         mock_mp.return_value = invalid_data
 
@@ -84,17 +83,17 @@ class TestPaymentConfirm:
 
     @patch("plans.views.get_payment_mercadopago")
     def test_return_OK_and_plan_when_payment_approved_and_payment_exists(
-            self, mock_mp, authenticated_client, payment_mock_valid, valid_payment, valid_plan
+        self, mock_mp, authenticated_client, payment_mock_valid, valid_payment, valid_plan
     ):
         mock_mp.return_value = payment_mock_valid
 
         response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
 
         assert response.data == {
-                    "plan_name": valid_plan.kind_plan,
-                    "expires_at": valid_plan.expected_payment,
-                    "is_active": valid_plan.is_active,
-                }
+            "plan_name": valid_plan.kind_plan,
+            "expires_at": valid_plan.expected_payment,
+            "is_active": valid_plan.is_active,
+        }
         assert response.status_code == status.HTTP_200_OK
 
     @patch("plans.views.get_payment_mercadopago")
@@ -160,7 +159,7 @@ class TestPaymentConfirm:
     @pytest.mark.parametrize("untreated_status", ["authorized", "in_mediation", "refunded", "charged_back"])
     @patch("plans.views.get_payment_mercadopago")
     def test_when_status_is_outside_the_scope_of_an_error(
-            self, mock_mp, untreated_status,  authenticated_client, valid_user
+        self, mock_mp, untreated_status, authenticated_client, valid_user
     ):
         mock_mp.return_value = {
             "status": untreated_status,
@@ -195,7 +194,7 @@ class TestWebhook:
             {"data": {}},
             {"data": {"id": ""}},
             {"data": {"id": True}},
-        ]
+        ],
     )
     def test_invalid_request_data(self, api_client, invalid_payload):
         response = api_client.post(self.url, invalid_payload, format="json")
@@ -204,13 +203,11 @@ class TestWebhook:
 
     @patch(
         "plans.views.check_validation_webhook",
-        side_effect=InvalidWebhookSignatureError(MagicMock(value="simulate error"))
+        side_effect=InvalidWebhookSignatureError(MagicMock(value="simulate error")),
     )
     def test_return_400_when_signature_is_invalid(self, mock_check, payload_webhook, api_client):
 
-        response = api_client.post(
-            self.url, payload_webhook, format="json", HTTP_X_SIGNATURE="false_signature_123"
-        )
+        response = api_client.post(self.url, payload_webhook, format="json", HTTP_X_SIGNATURE="false_signature_123")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data == {"error": "Invalid WebHook Signature"}
@@ -234,7 +231,7 @@ class TestWebhook:
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_when_payment_status_is_different_of_the_approved(
-            self, mock_check, mock_mp, api_client, valid_user, payload_webhook
+        self, mock_check, mock_mp, api_client, valid_user, payload_webhook
     ):
         mock_check.return_value = ""
         mock_mp.return_value = {
@@ -242,9 +239,7 @@ class TestWebhook:
             "additional_info": {"items": [{"id": str(valid_user.id)}]},
         }
 
-        response = api_client.post(
-            self.url, payload_webhook, format="json"
-        )
+        response = api_client.post(self.url, payload_webhook, format="json")
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "payment not approved"}
@@ -256,11 +251,11 @@ class TestWebhook:
         [
             {"status": "approved", "additional_info": {"id": "123"}},
             {"status": "approved", "additional_info": {"items": ""}},
-            {"status": "approved", "additional_info": "not_dict_TypeError"}
-        ]
+            {"status": "approved", "additional_info": "not_dict_TypeError"},
+        ],
     )
     def test_try_access_payment_id_or_plans_kind_raises_KeyError_IndexError_TypeError(
-            self, mock_check, mock_mp, invalid_data, api_client, payload_webhook
+        self, mock_check, mock_mp, invalid_data, api_client, payload_webhook
     ):
         mock_mp.return_value = invalid_data
         response = api_client.post(self.url, payload_webhook, format="json")
@@ -271,7 +266,7 @@ class TestWebhook:
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook", return_value="")
     def test_webhook_search_by_user_rises_ObjectDoesNotExists_ValueError(
-            self, mock_check, mock_mp, invalid_id_user, api_client, payload_webhook
+        self, mock_check, mock_mp, invalid_id_user, api_client, payload_webhook
     ):
         mock_mp.return_value = {
             "status": "approved",
@@ -286,14 +281,12 @@ class TestWebhook:
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_return_200_and_plan_data_when_everything_ok(
-            self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
     ):
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
 
-        response = api_client.post(
-            self.url, payload_webhook, format="json"
-        )
+        response = api_client.post(self.url, payload_webhook, format="json")
 
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data == {"code": "plan_activated"}
@@ -301,29 +294,25 @@ class TestWebhook:
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_when_confirm_payment_throw_PaymentAlreadyUsed(
-            self, mock_check, mock_mp, api_client, payload_webhook, payment_mock_valid
+        self, mock_check, mock_mp, api_client, payload_webhook, payment_mock_valid
     ):
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
 
-        response = api_client.post(
-            self.url, payload_webhook, format="json"
-        )
+        response = api_client.post(self.url, payload_webhook, format="json")
         assert response.status_code == status.HTTP_201_CREATED
 
-        response = api_client.post(
-            self.url, payload_webhook, format="json"
-        )
+        response = api_client.post(self.url, payload_webhook, format="json")
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {
-                    "code": "payment_already_used",
-                    "error": "This payment already was used",
+            "code": "payment_already_used",
+            "error": "This payment already was used",
         }
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_updates_plan_when_payment_id_is_new(
-            self, mock_check, mock_mp, api_client, payload_webhook, valid_user, inactive_plan
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, inactive_plan
     ):
         mock_check.return_value = ""
         mock_mp.return_value = {
@@ -362,9 +351,7 @@ class TestWebhook:
         )
         check_expired_plans()
 
-        response = api_client.post(
-            url2, {"user_id": str(valid_user.id), "data": {"id": "999999"}}, format="json"
-        )
+        response = api_client.post(url2, {"user_id": str(valid_user.id), "data": {"id": "999999"}}, format="json")
         assert response.status_code == status.HTTP_201_CREATED
         Plan.objects.filter(user=valid_user).update(
             expected_payment=timezone.localdate() - timedelta(days=1),
@@ -383,7 +370,9 @@ class TestWebhook:
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
-    def test_same_payment_twice_is_idempotent(self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid):
+    def test_same_payment_twice_is_idempotent(
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
+    ):
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
 

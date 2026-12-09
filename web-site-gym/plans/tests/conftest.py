@@ -1,14 +1,11 @@
 from datetime import date
 
-
 import pytest
 from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
 from plans.models import Payment, Plan
 from users.models import User
-
-from unittest.mock import patch
 
 
 @pytest.fixture

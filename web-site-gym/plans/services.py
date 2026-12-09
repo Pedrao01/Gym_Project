@@ -6,17 +6,15 @@ from decouple import config
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-
-from core.exceptions import PaymentAlreadyUsed, IdDoesNotExists, IncorrectToken, MPUnavailable
-from users.models import User
-
 from mercadopago.webhook import WebhookSignatureValidator
+from requests.exceptions import RequestException
+
+from core.exceptions import IdDoesNotExists, IncorrectToken, MPUnavailable, PaymentAlreadyUsed
+from users.models import User
 
 from .models import Payment, Plan
 from .plans import PLANS
 from .utils import get_sdk
-
-from requests.exceptions import RequestException
 
 
 def create_preference(plan_id: str, user: User):

@@ -1,23 +1,24 @@
+import logging
+
 from django.core.exceptions import ObjectDoesNotExist
-from rest_framework.views import APIView, Response, status
-from rest_framework.permissions import AllowAny
-
-from core.exceptions import PaymentAlreadyUsed, IdDoesNotExists, MercadoPagoError
 from mercadopago.webhook import InvalidWebhookSignatureError
+from rest_framework.permissions import AllowAny
+from rest_framework.views import APIView, Response, status
 
-from .models import Plan, Payment
+from core.exceptions import IdDoesNotExists, MercadoPagoError, PaymentAlreadyUsed
 from users.models import User
+
+from .models import Payment, Plan
 from .serializers import WebhookPayloadSerializer
 from .services import (
     cancel_plan,
+    check_validation_webhook,
     confirm_payment,
     create_preference,
     get_payment_mercadopago,
     user_plan_is_active,
-    check_validation_webhook
 )
 
-import logging
 logger = logging.getLogger(__name__)
 
 
@@ -57,7 +58,8 @@ class PaymentConfirmView(APIView):
         except IdDoesNotExists:
             logger.warning(
                 "Payment error: payment_id=%s motive=%s",
-                payment_id, "id does not exists"
+                payment_id,
+                "id does not exists",
             )
             return Response(
                 {"error": "Payment ID not found", "code": "not_payment"},
@@ -66,7 +68,9 @@ class PaymentConfirmView(APIView):
         except MercadoPagoError as e:
             logger.error(
                 "Confirm Payment Error: user_id=%s payment_id=%s motive=%s",
-                user.id, payment_id, str(e)
+                user.id,
+                payment_id,
+                str(e),
             )
             return Response(
                 {"error": "MP Internal Error", "code": "internal_error"},
@@ -77,7 +81,8 @@ class PaymentConfirmView(APIView):
         except (KeyError, IndexError, TypeError):
             logger.info(
                 "It is not from your app: payment_id=%s user_id=%s",
-                payment_id, user.id
+                payment_id,
+                user.id,
             )
             return Response(
                 {"error": "Not is from your app", "code": "not_my_app"},
@@ -87,7 +92,8 @@ class PaymentConfirmView(APIView):
         if payment_user_id != str(user.id):
             logger.warning(
                 "Payment of another user: payment_id=%s user_id=%s",
-                payment_id, user.id
+                payment_id,
+                user.id,
             )
             return Response(
                 {"error": "The payment ID is not the same as the user ID", "code": "not_your_payment"},
@@ -107,37 +113,31 @@ class PaymentConfirmView(APIView):
                 status=status.HTTP_200_OK,
             )
         if payment["status"] == "pending":
-            return Response(
-                {"status": "Payment pending", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED
-            )
+            return Response({"status": "Payment pending", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED)
 
         if payment["status"] == "approved" and not exist_payment:
             return Response(
-                {"status": "Processing payment", "code": "payment_processing"}
-                , status=status.HTTP_202_ACCEPTED
+                {"status": "Processing payment", "code": "payment_processing"}, status=status.HTTP_202_ACCEPTED
             )
 
         if payment["status"] == "in_process":
-            return Response(
-                {"status": "Payment in process", "code": "Processing"}
-                , status=status.HTTP_202_ACCEPTED
-            )
+            return Response({"status": "Payment in process", "code": "Processing"}, status=status.HTTP_202_ACCEPTED)
 
         if payment["status"] == "rejected":
             return Response(
-                {"error": "Rejected payment", "code": "payment_rejected"}
-                , status=status.HTTP_400_BAD_REQUEST
+                {"error": "Rejected payment", "code": "payment_rejected"}, status=status.HTTP_400_BAD_REQUEST
             )
 
         if payment["status"] == "cancelled":
             return Response(
-                {"error": "Payment cancelled", "code": "payment_cancelled"}
-                , status=status.HTTP_400_BAD_REQUEST
+                {"error": "Payment cancelled", "code": "payment_cancelled"}, status=status.HTTP_400_BAD_REQUEST
             )
 
         logger.error(
             "Unexpected error: payment_id=%s status=%s user_id=%s",
-            payment_id, payment["status"], user.id
+            payment_id,
+            payment["status"],
+            user.id,
         )
         return Response({"error": "Internal server error"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -159,7 +159,7 @@ class WebhookView(APIView):
         if not serializer.is_valid():
             logger.warning(
                 "webhook ignored: motive=%s",
-                "payment_not_provide"
+                "payment_not_provide",
             )
             return Response({"error": "Invalid request"}, status=status.HTTP_200_OK)
 
@@ -171,7 +171,8 @@ class WebhookView(APIView):
         except InvalidWebhookSignatureError:
             logger.warning(
                 "webhook ignored: x-request-id=%s id=%s",
-                request.headers.get("x-request-id"), type(payment_id)
+                request.headers.get("x-request-id"),
+                type(payment_id),
             )
             return Response({"error": "Invalid WebHook Signature"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -181,26 +182,27 @@ class WebhookView(APIView):
         except IdDoesNotExists:
             logger.warning(
                 "webhook ignored: payment_id=%s motive=%s",
-                payment_id, "id does not exists"
+                payment_id,
+                "id does not exists",
             )
             return Response({"error": "payment not found"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         except MercadoPagoError as e:
             logger.error(
                 "webhook ignored: payment_id=%s motive=%s",
-                payment_id, str(e)
+                payment_id,
+                str(e),
             )
             return Response({}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         if result_payment.get("status") != "approved":
             logger.info(
                 "webhook ignored: payment_id=%s motive=%s status=%s",
-                payment_id, "payment_not_approved", result_payment.get("status")
+                payment_id,
+                "payment_not_approved",
+                result_payment.get("status"),
             )
-            return Response(
-                {"error": "payment not approved"},
-                status=status.HTTP_200_OK
-            )
+            return Response({"error": "payment not approved"}, status=status.HTTP_200_OK)
 
         try:
             payment_user_id = result_payment["additional_info"]["items"][0]["id"]
@@ -208,7 +210,8 @@ class WebhookView(APIView):
         except (KeyError, IndexError, TypeError):
             logger.warning(
                 "webhook ignored: payment_id=%s motive=%s",
-                payment_id, "not_from_app",
+                payment_id,
+                "not_from_app",
             )
             return Response({"error": "payment is not provide from app"}, status=status.HTTP_200_OK)
 
@@ -217,7 +220,8 @@ class WebhookView(APIView):
         except (ObjectDoesNotExist, ValueError):
             logger.error(
                 "webhook ignored: payment_id=%s motive=%s",
-                payment_id, "user_not_found",
+                payment_id,
+                "user_not_found",
             )
             return Response({"error": "User doesn't exists"}, status=status.HTTP_200_OK)
 
@@ -226,7 +230,9 @@ class WebhookView(APIView):
 
             logger.info(
                 "webhook success: payment_id=%s user_id=%s plan_status=%s",
-                payment_id, user.id, plan.is_active,
+                payment_id,
+                user.id,
+                plan.is_active,
             )
 
             return Response(
@@ -237,7 +243,8 @@ class WebhookView(APIView):
         except PaymentAlreadyUsed:
             logger.info(
                 "webhook ignored: payment_id=%s motive=%s",
-                payment_id, "payment_already_used",
+                payment_id,
+                "payment_already_used",
             )
             return Response(
                 {
