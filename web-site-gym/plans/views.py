@@ -7,6 +7,7 @@ from mercadopago.webhook import InvalidWebhookSignatureError
 
 from .models import Plan, Payment
 from users.models import User
+from .serializers import WebhookPayloadSerializer
 from .services import (
     cancel_plan,
     confirm_payment,
@@ -153,27 +154,24 @@ class WebhookView(APIView):
         if event_type != "payment":
             return Response({"error": "type is not payment"}, status=status.HTTP_400_BAD_REQUEST)
 
-        if (
-            not request.data or not isinstance(request.data, dict) or not isinstance(request.data.get("data"), dict)
-        ):
-            return Response({"error": "Invalid request"}, status=status.HTTP_200_OK)
+        serializer = WebhookPayloadSerializer(data=request.data)
 
-        data = request.data.get("data")
-        if not data.get("id"):
+        if not serializer.is_valid():
             logger.warning(
                 "webhook ignored: motive=%s",
                 "payment_not_provide"
             )
-            return Response({"error": "PaymentId not provide"}, status=status.HTTP_200_OK)
+            return Response({"error": "Invalid request"}, status=status.HTTP_200_OK)
 
-        payment_id = data.get("id")
+        data = serializer.validated_data["data"]
+        payment_id = data["id"]
 
         try:
             check_validation_webhook(request)
         except InvalidWebhookSignatureError:
             logger.warning(
-                "webhook ignored: x-request-id=%s",
-                request.headers.get("x-request-id"),
+                "webhook ignored: x-request-id=%s id=%s",
+                request.headers.get("x-request-id"), type(payment_id)
             )
             return Response({"error": "Invalid WebHook Signature"}, status=status.HTTP_400_BAD_REQUEST)
 
