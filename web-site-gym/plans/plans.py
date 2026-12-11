@@ -1,7 +1,7 @@
 PLANS = {
     "mensal": {
         "title": "Plano Mensal",
-        "unit_price": 50.00,
+        "unit_price": 0.1,
         "description": "Acesso completo à academia · Sem fidelidade",
         "number_months": 1,
     },
