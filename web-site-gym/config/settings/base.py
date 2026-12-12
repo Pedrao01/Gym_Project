@@ -174,14 +174,14 @@ CELERY_BEAT_SCHEDULE = {
 
 LOGGING = {
     "version": 1,
-    "disable_existing_logger": False,
+    "disable_existing_loggers": False,
     "formatters": {
-        "simples": {"format": "%(asctime)s %(leavelname)s %(name)s %(message)s"},
+        "simples": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
     },
     "handlers": {
         "console": {"class": "logging.StreamHandler", "formatter": "simples"},
     },
-    "logger": {
+    "loggers": {
         "plans": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
