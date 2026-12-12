@@ -113,7 +113,9 @@ class PaymentConfirmView(APIView):
                 status=status.HTTP_200_OK,
             )
         if payment["status"] == "pending":
-            return Response({"status": "Payment pending", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED)
+            return Response(
+                {"status": "Payment pending", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED
+            )
 
         if payment["status"] == "approved" and not exist_payment:
             return Response(
@@ -121,7 +123,9 @@ class PaymentConfirmView(APIView):
             )
 
         if payment["status"] == "in_process":
-            return Response({"status": "Payment in process", "code": "Processing"}, status=status.HTTP_202_ACCEPTED)
+            return Response(
+                {"status": "Payment in process", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED
+            )
 
         if payment["status"] == "rejected":
             return Response(
@@ -172,7 +176,7 @@ class WebhookView(APIView):
             logger.warning(
                 "webhook ignored: x-request-id=%s id=%s",
                 request.headers.get("x-request-id"),
-                type(payment_id),
+                payment_id,
             )
             return Response({"error": "Invalid WebHook Signature"}, status=status.HTTP_400_BAD_REQUEST)
 
