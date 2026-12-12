@@ -135,10 +135,13 @@ def test_get_payment_mercadopago_success(mock_mp_get):
     assert get_payment_mercadopago(123456) == {"id": 123456}
 
 
-@patch("plans.services.get_sdk", sideeffect=RequestException("Simulate Error"))
+@patch("plans.services.get_sdk")
 def test_get_payment_mercadopago_raises_RequestException(mock_mp_get):
-    with pytest.raises(MPUnavailable):
+    mock_mp_get.return_value.payment.return_value.get.side_effect = RequestException("Simulate Error")
+    with pytest.raises(MPUnavailable) as e:
         get_payment_mercadopago(123456)
+
+    assert isinstance(e.value.__cause__, RequestException)
 
 
 @patch("plans.services.get_sdk")

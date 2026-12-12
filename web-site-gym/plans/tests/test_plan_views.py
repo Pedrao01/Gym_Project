@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
@@ -129,7 +131,7 @@ class TestPaymentConfirm:
 
         response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
 
-        assert response.data == {"status": "Payment in process", "code": "Processing"}
+        assert response.data == {"status": "Payment in process", "code": "payment_pending"}
         assert response.status_code == status.HTTP_202_ACCEPTED
 
     @patch("plans.views.get_payment_mercadopago")
@@ -176,6 +178,18 @@ class TestWebhook:
     url_base = reverse("payment-webhook")
     url = f"{url_base}?data.id=123456&type=payment"
 
+    SECRET = "test-secret"
+
+    @pytest.fixture
+    def secret(self, monkeypatch):
+        monkeypatch.setenv("MERCADOPAGO_WEBHOOK_SECRET", self.SECRET)
+
+    @staticmethod
+    def sign(data_id, request_id, ts="1700000000000", secret: str = SECRET):
+        manifest = f"id:{data_id};request-id:{request_id};ts:{ts};"
+        digest = hmac.new(secret.encode(), manifest.encode(), hashlib.sha256).hexdigest()
+        return f"ts={ts},v1={digest}"
+
     def test_when_type_is_not_payment(self, api_client):
         url = f"{self.url_base}?type=anytype"
 
@@ -201,16 +215,40 @@ class TestWebhook:
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "Invalid request"}
 
-    @patch(
-        "plans.views.check_validation_webhook",
-        side_effect=InvalidWebhookSignatureError(MagicMock(value="simulate error")),
-    )
-    def test_return_400_when_signature_is_invalid(self, mock_check, payload_webhook, api_client):
+    @patch("plans.views.get_payment_mercadopago")
+    def test_when_signature_is_valid(
+            self, mock_mp, payload_webhook, api_client, secret):
+        mock_mp.return_value = {
+            "status": "pending",
+           }
 
-        response = api_client.post(self.url, payload_webhook, format="json", HTTP_X_SIGNATURE="false_signature_123")
+        response = api_client.post(
+            self.url,
+            payload_webhook,
+            format="json",
+            HTTP_X_SIGNATURE=self.sign("123456", "req-1"),
+            HTTP_X_REQUEST_ID="req-1"
+        )
+
+        mock_mp.assert_called_once_with("123456")
+
+        assert response.data == {"error": "payment not approved"}
+        assert response.status_code == status.HTTP_200_OK
+
+    @patch("plans.views.get_payment_mercadopago")
+    def test_return_400_when_signature_is_invalid(self, mock_mp, payload_webhook, api_client):
+
+        response = api_client.post(
+            self.url,
+            payload_webhook,
+            format="json",
+            HTTP_X_SIGNATURE=self.sign("123456", "req-1", secret="other-secret"),
+            HTTP_X_REQUEST_ID="req-1"
+        )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data == {"error": "Invalid WebHook Signature"}
+        mock_mp.assert_not_called()
 
     @patch("plans.views.get_payment_mercadopago", side_effect=IdDoesNotExists)
     @patch("plans.views.check_validation_webhook", return_value="")

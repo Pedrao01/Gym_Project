@@ -98,3 +98,4 @@ def temporary_user_with_payment(db):
 @pytest.fixture
 def payload_webhook(valid_user):
     return {"user_id": str(valid_user.id), "data": {"id": "123456"}}
+
