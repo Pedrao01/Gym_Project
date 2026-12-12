@@ -113,9 +113,7 @@ class PaymentConfirmView(APIView):
                 status=status.HTTP_200_OK,
             )
         if payment["status"] == "pending":
-            return Response(
-                {"status": "Payment pending", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED
-            )
+            return Response({"status": "Payment pending", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED)
 
         if payment["status"] == "approved" and not exist_payment:
             return Response(
@@ -153,7 +151,7 @@ class WebhookView(APIView):
 
     def post(self, request) -> Response:
 
-        event_type = request.GET.get("type")
+        event_type = request.query_params.get("type")
 
         if event_type != "payment":
             return Response({"error": "type is not payment"}, status=status.HTTP_400_BAD_REQUEST)
@@ -167,8 +165,11 @@ class WebhookView(APIView):
             )
             return Response({"error": "Invalid request"}, status=status.HTTP_200_OK)
 
-        data = serializer.validated_data["data"]
-        payment_id = data["id"]
+        payment_id_body = serializer.validated_data["data"]["id"]
+        payment_id = request.query_params.get("data.id")
+
+        if payment_id != payment_id_body:
+            return Response({"error": "Invalid request - payments different"}, status=status.HTTP_200_OK)
 
         try:
             check_validation_webhook(request)
