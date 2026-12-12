@@ -1,12 +1,11 @@
 import hashlib
 import hmac
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from mercadopago.webhook import InvalidWebhookSignatureError
 from rest_framework import status
 
 from core.exceptions import IdDoesNotExists, MercadoPagoError
@@ -215,19 +214,24 @@ class TestWebhook:
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "Invalid request"}
 
+    def test_when_id_from_body_is_different_from_id_query_params(self, api_client):
+        response = api_client.post(self.url, {"data": {"id": "999999"}}, format="json")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data == {"error": "Invalid request - payments different"}
+
     @patch("plans.views.get_payment_mercadopago")
-    def test_when_signature_is_valid(
-            self, mock_mp, payload_webhook, api_client, secret):
+    def test_when_signature_is_valid(self, mock_mp, payload_webhook, api_client, secret):
         mock_mp.return_value = {
             "status": "pending",
-           }
+        }
 
         response = api_client.post(
             self.url,
             payload_webhook,
             format="json",
             HTTP_X_SIGNATURE=self.sign("123456", "req-1"),
-            HTTP_X_REQUEST_ID="req-1"
+            HTTP_X_REQUEST_ID="req-1",
         )
 
         mock_mp.assert_called_once_with("123456")
@@ -236,14 +240,14 @@ class TestWebhook:
         assert response.status_code == status.HTTP_200_OK
 
     @patch("plans.views.get_payment_mercadopago")
-    def test_return_400_when_signature_is_invalid(self, mock_mp, payload_webhook, api_client):
+    def test_return_400_when_signature_is_invalid(self, mock_mp, payload_webhook, api_client, secret):
 
         response = api_client.post(
             self.url,
             payload_webhook,
             format="json",
             HTTP_X_SIGNATURE=self.sign("123456", "req-1", secret="other-secret"),
-            HTTP_X_REQUEST_ID="req-1"
+            HTTP_X_REQUEST_ID="req-1",
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
