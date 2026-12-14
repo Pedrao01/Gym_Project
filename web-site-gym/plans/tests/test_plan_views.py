@@ -1,15 +1,15 @@
 import hashlib
 import hmac
+import logging
 from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
-import logging
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 
-from core.exceptions import IdDoesNotExists, MercadoPagoError, IncorrectToken, MPUnavailable
+from core.exceptions import IdDoesNotExists, IncorrectToken, MPUnavailable
 from plans.models import Payment, Plan
 from plans.tasks import check_expired_plans
 
@@ -54,13 +54,14 @@ class TestPaymentConfirm:
     def test_get_payment_mercadopago_throws_MercadoPagoError(self, exc, authenticated_client, valid_user, caplog):
         with (
             patch("plans.views.get_payment_mercadopago", side_effect=exc) as mock_mp,
-            caplog.at_level(logging.WARNING, logger="plans")
+            caplog.at_level(logging.WARNING, logger="plans"),
         ):
             response = authenticated_client.post(self.url, {"payment_id": "1234"}, format="json")
 
         assert f"Confirm Payment Error: user_id={valid_user.id} payment_id=1234 motive={str(exc)}" in caplog.text
         assert response.data == {"error": "MP Internal Error", "code": "internal_error"}
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        mock_mp.assert_called_once_with(1234)
 
     @pytest.mark.parametrize(
         "invalid_data",
@@ -83,7 +84,7 @@ class TestPaymentConfirm:
 
     @patch("plans.views.get_payment_mercadopago")
     def test_return_400_when_payment_user_differs_from_authenticated_user(
-            self, mock_mp, authenticated_client, valid_user, caplog
+        self, mock_mp, authenticated_client, valid_user, caplog
     ):
         mock_mp.return_value = {"additional_info": {"items": [{"id": "99999"}]}}
 
@@ -108,6 +109,32 @@ class TestPaymentConfirm:
             "is_active": valid_plan.is_active,
         }
         assert response.status_code == status.HTTP_200_OK
+
+    @patch("plans.views.get_payment_mercadopago")
+    def test_returns_200_when_payment_already_processed_and_plan_expired(
+        self, mock_mp, authenticated_client, valid_user, invalid_plan, valid_payment
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "additional_info": {"items": [{"id": str(valid_user.id), "category_id": invalid_plan.kind_plan}]},
+        }
+
+        response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["is_active"] is False
+
+    @patch("plans.views.get_payment_mercadopago")
+    def test_returns_202_when_payment_not_processed_even_if_plan_is_active(
+        self, mock_mp, authenticated_client, valid_user, valid_plan, valid_payment, payment_mock_valid
+    ):
+        mock_mp.return_value = payment_mock_valid
+
+        response = authenticated_client.post(self.url, {"payment_id": "999999"}, format="json")
+
+        assert response.status_code == status.HTTP_202_ACCEPTED
+        assert response.data["code"] == "payment_processing"
+        mock_mp.assert_called_once_with(999999)
 
     @patch("plans.views.get_payment_mercadopago")
     def test_when_payment_status_is_pending(self, mock_mp, authenticated_client, valid_user):
@@ -182,9 +209,14 @@ class TestPaymentConfirm:
         with caplog.at_level(logging.WARNING, logger="plans"):
             response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
 
-        assert f"Unexpected error: payment_id=123456 status={untreated_status} user_id={valid_user.id}"
+        assert f"Unexpected error: payment_id=123456 status={untreated_status} user_id={valid_user.id}" in caplog.text
         assert response.data == {"error": "Internal server error"}
         assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+    def test_return_401_with_unauthenticated_user(self, api_client):
+        response = api_client.post(self.url, {}, format="json")
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
 
 class TestWebhook:
@@ -311,7 +343,7 @@ class TestWebhook:
         with caplog.at_level(logging.INFO, logger="plans"):
             response = api_client.post(self.url, payload_webhook, format="json")
 
-        assert f"webhook ignored: payment_id=123456 motive=payment_not_approved status={payment_status}"
+        assert f"webhook ignored: payment_id=123456 motive=payment_not_approved status={payment_status}" in caplog.text
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "payment not approved"}
 
@@ -360,7 +392,7 @@ class TestWebhook:
     @patch("plans.views.check_validation_webhook")
     def test_return_201_and_plan_data_when_everything_ok(
         self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
-    ):
+    ):  # You stopped here
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
 
