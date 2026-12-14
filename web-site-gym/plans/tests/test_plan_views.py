@@ -42,16 +42,23 @@ class TestPaymentConfirm:
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     @patch("plans.views.get_payment_mercadopago", side_effect=IdDoesNotExists)
-    def test_get_payment_mercadopago_throws_IdDoesNotExists(self, mock_mp, authenticated_client):
-        response = authenticated_client.post(self.url, {"payment_id": "1234"}, format="json")
+    def test_get_payment_mercadopago_throws_IdDoesNotExists(self, mock_mp, authenticated_client, caplog):
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = authenticated_client.post(self.url, {"payment_id": "1234"}, format="json")
 
+        assert "Payment error: payment_id=1234 motive=id does not exists" in caplog.text
         assert response.data == {"error": "Payment ID not found", "code": "not_payment"}
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    @patch("plans.views.get_payment_mercadopago", side_effect=MercadoPagoError)
-    def test_get_payment_mercadopago_throws_MercadoPagoError(self, mock_mp, authenticated_client):
-        response = authenticated_client.post(self.url, {"payment_id": "1234"}, format="json")
+    @pytest.mark.parametrize("exc", [IncorrectToken("incorrect-token"), MPUnavailable("MP unavailable - status: 500")])
+    def test_get_payment_mercadopago_throws_MercadoPagoError(self, exc, authenticated_client, valid_user, caplog):
+        with (
+            patch("plans.views.get_payment_mercadopago", side_effect=exc) as mock_mp,
+            caplog.at_level(logging.WARNING, logger="plans")
+        ):
+            response = authenticated_client.post(self.url, {"payment_id": "1234"}, format="json")
 
+        assert f"Confirm Payment Error: user_id={valid_user.id} payment_id=1234 motive={str(exc)}" in caplog.text
         assert response.data == {"error": "MP Internal Error", "code": "internal_error"}
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
 
@@ -75,11 +82,15 @@ class TestPaymentConfirm:
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     @patch("plans.views.get_payment_mercadopago")
-    def test_return_400_when_payment_user_differs_from_authenticated_user(self, mock_mp, authenticated_client):
+    def test_return_400_when_payment_user_differs_from_authenticated_user(
+            self, mock_mp, authenticated_client, valid_user, caplog
+    ):
         mock_mp.return_value = {"additional_info": {"items": [{"id": "99999"}]}}
 
-        response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
 
+        assert f"Payment of another user: payment_id=123456 user_id={valid_user.id}" in caplog.text
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data == {"error": "The payment ID is not the same as the user ID", "code": "not_your_payment"}
 
@@ -161,15 +172,17 @@ class TestPaymentConfirm:
     @pytest.mark.parametrize("untreated_status", ["authorized", "in_mediation", "refunded", "charged_back"])
     @patch("plans.views.get_payment_mercadopago")
     def test_when_status_is_outside_the_scope_of_an_error(
-        self, mock_mp, untreated_status, authenticated_client, valid_user
+        self, mock_mp, untreated_status, authenticated_client, valid_user, caplog
     ):
         mock_mp.return_value = {
             "status": untreated_status,
             "additional_info": {"items": [{"id": str(valid_user.id)}]},
         }
 
-        response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = authenticated_client.post(self.url, {"payment_id": "123456"}, format="json")
 
+        assert f"Unexpected error: payment_id=123456 status={untreated_status} user_id={valid_user.id}"
         assert response.data == {"error": "Internal server error"}
         assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
