@@ -17,7 +17,7 @@ class Plan(models.Model):
         PENDING = "pendente", "Pendente"
         CANCELLED = "cancelado", "Cancelado"
 
-    kind_plan = models.CharField(max_length=15, choices=KindPlan.choices, null=False, default="pendente")
+    kind_plan = models.CharField(max_length=15, choices=KindPlan.choices, null=False, default=Status.PENDING)
     is_valid = models.BooleanField(default=True, verbose_name="Valido")
     is_active = models.BooleanField(default=True, verbose_name="Ativo")
     create_at = models.DateField(auto_now_add=True)

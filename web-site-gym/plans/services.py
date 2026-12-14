@@ -158,12 +158,12 @@ def confirm_payment(user: User, payment_id: str, plan_kind: str):
         return plan
 
 
-def check_validation_webhook(request: dict):
+def check_validation_webhook(request):
     secret = decouple.config("MERCADOPAGO_WEBHOOK_SECRET")
 
     WebhookSignatureValidator.validate(
         request.headers.get("x-signature"),
         request.headers.get("x-request-id"),
-        request.data.get("data").get("id"),
+        request.query_params.get("data.id"),
         secret,
     )

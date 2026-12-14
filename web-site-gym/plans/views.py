@@ -121,7 +121,9 @@ class PaymentConfirmView(APIView):
             )
 
         if payment["status"] == "in_process":
-            return Response({"status": "Payment in process", "code": "Processing"}, status=status.HTTP_202_ACCEPTED)
+            return Response(
+                {"status": "Payment in process", "code": "payment_pending"}, status=status.HTTP_202_ACCEPTED
+            )
 
         if payment["status"] == "rejected":
             return Response(
@@ -149,7 +151,7 @@ class WebhookView(APIView):
 
     def post(self, request) -> Response:
 
-        event_type = request.GET.get("type")
+        event_type = request.query_params.get("type")
 
         if event_type != "payment":
             return Response({"error": "type is not payment"}, status=status.HTTP_400_BAD_REQUEST)
@@ -163,8 +165,11 @@ class WebhookView(APIView):
             )
             return Response({"error": "Invalid request"}, status=status.HTTP_200_OK)
 
-        data = serializer.validated_data["data"]
-        payment_id = data["id"]
+        payment_id_body = serializer.validated_data["data"]["id"]
+        payment_id = request.query_params.get("data.id")
+
+        if payment_id != payment_id_body:
+            return Response({"error": "Invalid request - payments different"}, status=status.HTTP_200_OK)
 
         try:
             check_validation_webhook(request)
@@ -172,7 +177,7 @@ class WebhookView(APIView):
             logger.warning(
                 "webhook ignored: x-request-id=%s id=%s",
                 request.headers.get("x-request-id"),
-                type(payment_id),
+                payment_id,
             )
             return Response({"error": "Invalid WebHook Signature"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -189,7 +194,7 @@ class WebhookView(APIView):
 
         except MercadoPagoError as e:
             logger.error(
-                "webhook ignored: payment_id=%s motive=%s",
+                "error: payment_id=%s motive=%s",
                 payment_id,
                 str(e),
             )
@@ -219,7 +224,7 @@ class WebhookView(APIView):
             user = User.objects.get(id=payment_user_id)
         except (ObjectDoesNotExist, ValueError):
             logger.error(
-                "webhook ignored: payment_id=%s motive=%s",
+                "error: payment_id=%s motive=%s",
                 payment_id,
                 "user_not_found",
             )
