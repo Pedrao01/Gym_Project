@@ -194,7 +194,7 @@ class WebhookView(APIView):
 
         except MercadoPagoError as e:
             logger.error(
-                "webhook ignored: payment_id=%s motive=%s",
+                "error: payment_id=%s motive=%s",
                 payment_id,
                 str(e),
             )
@@ -224,7 +224,7 @@ class WebhookView(APIView):
             user = User.objects.get(id=payment_user_id)
         except (ObjectDoesNotExist, ValueError):
             logger.error(
-                "webhook ignored: payment_id=%s motive=%s",
+                "error: payment_id=%s motive=%s",
                 payment_id,
                 "user_not_found",
             )
