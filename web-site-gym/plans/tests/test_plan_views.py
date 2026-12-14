@@ -4,11 +4,12 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+import logging
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 
-from core.exceptions import IdDoesNotExists, MercadoPagoError
+from core.exceptions import IdDoesNotExists, MercadoPagoError, IncorrectToken, MPUnavailable
 from plans.models import Payment, Plan
 from plans.tasks import check_expired_plans
 
@@ -214,9 +215,13 @@ class TestWebhook:
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "Invalid request"}
 
-    def test_when_id_from_body_is_different_from_id_query_params(self, api_client):
-        response = api_client.post(self.url, {"data": {"id": "999999"}}, format="json")
+    @pytest.mark.parametrize("test_ids", [url, f"{url_base}?type=payment"])
+    @patch("plans.views.get_payment_mercadopago")
+    def test_when_id_from_body_is_different_from_id_query_params(self, mock_mp, test_ids, api_client):
 
+        response = api_client.post(test_ids, {"data": {"id": "9999999"}}, format="json")
+
+        mock_mp.assert_not_called()
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "Invalid request - payments different"}
 
@@ -240,49 +245,60 @@ class TestWebhook:
         assert response.status_code == status.HTTP_200_OK
 
     @patch("plans.views.get_payment_mercadopago")
-    def test_return_400_when_signature_is_invalid(self, mock_mp, payload_webhook, api_client, secret):
+    def test_return_400_when_signature_is_invalid(self, mock_mp, payload_webhook, api_client, secret, caplog):
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = api_client.post(
+                self.url,
+                payload_webhook,
+                format="json",
+                HTTP_X_SIGNATURE=self.sign("123456", "req-1", secret="other-secret"),
+                HTTP_X_REQUEST_ID="req-1",
+            )
 
-        response = api_client.post(
-            self.url,
-            payload_webhook,
-            format="json",
-            HTTP_X_SIGNATURE=self.sign("123456", "req-1", secret="other-secret"),
-            HTTP_X_REQUEST_ID="req-1",
-        )
-
+        assert "webhook ignored: x-request-id=req-1 id=123456" in caplog.text
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data == {"error": "Invalid WebHook Signature"}
         mock_mp.assert_not_called()
 
     @patch("plans.views.get_payment_mercadopago", side_effect=IdDoesNotExists)
     @patch("plans.views.check_validation_webhook", return_value="")
-    def test_webhook_view_raises_IdDoesNotExists(self, mock_check, mock_mp, api_client, payload_webhook):
-        response = api_client.post(self.url, payload_webhook, format="json")
+    def test_webhook_view_raises_IdDoesNotExists(self, mock_check, mock_mp, api_client, payload_webhook, caplog):
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
 
+        assert "webhook ignored: payment_id=123456 motive=id does not exists" in caplog.text
         assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
         assert response.data == {"error": "payment not found"}
 
-    @patch("plans.views.get_payment_mercadopago", side_effect=MercadoPagoError)
+    @pytest.mark.parametrize("exc", [IncorrectToken("incorrect-token"), MPUnavailable("MP unavailable - status: 500")])
     @patch("plans.views.check_validation_webhook", return_value="")
-    def test_webhook_view_rises_MercadopagoError(self, mock_check, mock_mp, api_client, payload_webhook):
-        response = api_client.post(self.url, payload_webhook, format="json")
+    def test_webhook_view_rises_MercadopagoError(self, mock_check, api_client, payload_webhook, caplog, exc):
+        with (
+            patch("plans.views.get_payment_mercadopago", side_effect=exc) as mock_mp,
+            caplog.at_level(logging.ERROR, logger="plans"),
+        ):
+            response = api_client.post(self.url, payload_webhook, format="json")
 
+        assert f"error: payment_id=123456 motive={str(exc)}" in caplog.text
         assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
         assert response.data == {}
+        mock_mp.assert_called_once_with("123456")
 
+    @pytest.mark.parametrize("payment_status", ["pending", "rejected", "cancelled"])
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_when_payment_status_is_different_of_the_approved(
-        self, mock_check, mock_mp, api_client, valid_user, payload_webhook
+        self, mock_check, mock_mp, payment_status, api_client, valid_user, payload_webhook, caplog
     ):
         mock_check.return_value = ""
         mock_mp.return_value = {
-            "status": "failure",
+            "status": payment_status,
             "additional_info": {"items": [{"id": str(valid_user.id)}]},
         }
+        with caplog.at_level(logging.INFO, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
 
-        response = api_client.post(self.url, payload_webhook, format="json")
-
+        assert f"webhook ignored: payment_id=123456 motive=payment_not_approved status={payment_status}"
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "payment not approved"}
 
@@ -294,35 +310,42 @@ class TestWebhook:
             {"status": "approved", "additional_info": {"id": "123"}},
             {"status": "approved", "additional_info": {"items": ""}},
             {"status": "approved", "additional_info": "not_dict_TypeError"},
+            {"status": "approved", "additional_info": {"items": []}},
+            {"status": "approved", "additional_info": {"items": [{}]}},
         ],
     )
     def test_try_access_payment_id_or_plans_kind_raises_KeyError_IndexError_TypeError(
-        self, mock_check, mock_mp, invalid_data, api_client, payload_webhook
+        self, mock_check, mock_mp, invalid_data, api_client, payload_webhook, caplog
     ):
         mock_mp.return_value = invalid_data
-        response = api_client.post(self.url, payload_webhook, format="json")
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
 
+        assert "webhook ignored: payment_id=123456 motive=not_from_app" in caplog.text
         assert response.data == {"error": "payment is not provide from app"}
+        assert response.status_code == status.HTTP_200_OK
 
-    @pytest.mark.parametrize("invalid_id_user", ["123", "abc"])
+    @pytest.mark.parametrize("invalid_id_user", ["123721", "abc"])
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook", return_value="")
     def test_webhook_search_by_user_rises_ObjectDoesNotExists_ValueError(
-        self, mock_check, mock_mp, invalid_id_user, api_client, payload_webhook
+        self, mock_check, mock_mp, invalid_id_user, api_client, payload_webhook, caplog
     ):
         mock_mp.return_value = {
             "status": "approved",
             "additional_info": {"items": [{"id": invalid_id_user, "category_id": "mensal"}]},
         }
+        with caplog.at_level(logging.ERROR, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
 
-        response = api_client.post(self.url, payload_webhook, format="json")
-
+        assert "error: payment_id=123456 motive=user_not_found" in caplog.text
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "User doesn't exists"}
+        mock_mp.assert_called_once_with("123456")
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
-    def test_return_200_and_plan_data_when_everything_ok(
+    def test_return_201_and_plan_data_when_everything_ok(
         self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
     ):
         mock_check.return_value = ""
@@ -332,11 +355,13 @@ class TestWebhook:
 
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data == {"code": "plan_activated"}
+        assert Payment.objects.filter(payment_id=payload_webhook["data"]["id"]).exists() is True
+        assert Plan.objects.filter(user=valid_user, is_active=True)
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_when_confirm_payment_throw_PaymentAlreadyUsed(
-        self, mock_check, mock_mp, api_client, payload_webhook, payment_mock_valid
+        self, mock_check, mock_mp, api_client, payload_webhook, payment_mock_valid, caplog
     ):
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
@@ -344,12 +369,16 @@ class TestWebhook:
         response = api_client.post(self.url, payload_webhook, format="json")
         assert response.status_code == status.HTTP_201_CREATED
 
-        response = api_client.post(self.url, payload_webhook, format="json")
+        with caplog.at_level(logging.INFO, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert "webhook ignored: payment_id=123456 motive=payment_already_used" in caplog.text
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {
             "code": "payment_already_used",
             "error": "This payment already was used",
         }
+        assert Payment.objects.filter(payment_id="123456").count() == 1
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")

@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 
 import pytest
@@ -98,3 +99,9 @@ def temporary_user_with_payment(db):
 @pytest.fixture
 def payload_webhook(valid_user):
     return {"user_id": str(valid_user.id), "data": {"id": "123456"}}
+
+
+@pytest.fixture(autouse=True)
+def enable_log_propagation(monkeypatch):
+    logger = logging.getLogger("plans")
+    monkeypatch.setattr(logger, "propagate", True)
