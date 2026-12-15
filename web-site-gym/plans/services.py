@@ -93,7 +93,7 @@ def create_plan(user: User, kind_plan: str) -> Plan:
 def update_next_payment(plan: Plan, plan_months: int):
     data = plan.expected_payment
     if data is None:
-        data = timezone.now().date()
+        data = timezone.localdate()
 
     next_payment = data + relativedelta(months=plan_months)
 
@@ -105,7 +105,7 @@ def update_next_payment(plan: Plan, plan_months: int):
 
 def cancel_plan(user: User):
     plan = user.plan
-    today_date = date.today()
+    today_date = timezone.localdate()
     if plan.expected_payment is None:
         return None
 
