@@ -19,7 +19,7 @@ from django.contrib import admin
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from plans.views import PaymentConfirmView, PlanCancelView, PlanStatusView, PlanView, WebhookView
+from plans.views import PaymentConfirmView, PlanCancelView, PlanStatusView, PlanView, WebhookView, ExpiringPlansView
 from users.views import (
     CreateUserViews,
     ListUsersView,
@@ -47,4 +47,5 @@ urlpatterns = [
         UpdatePlanUserView.as_view(),
         name="update-plan-user",
     ),
+    path("gym/admin/expiring-plans/", ExpiringPlansView.as_view(), name="expiring_plans"),
 ]
