@@ -19,7 +19,7 @@ from django.contrib import admin
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from plans.views import PaymentConfirmView, PlanCancelView, PlanStatusView, PlanView, WebhookView, ExpiringPlansView
+from plans.views import ExpiringPlansView, PaymentConfirmView, PlanCancelView, PlanStatusView, PlanView, WebhookView
 from users.views import (
     CreateUserViews,
     ListUsersView,

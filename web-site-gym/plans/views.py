@@ -1,8 +1,8 @@
 import logging
-
 from datetime import timedelta
-from django.utils import timezone
+
 from django.core.exceptions import ObjectDoesNotExist
+from django.utils import timezone
 from mercadopago.webhook import InvalidWebhookSignatureError
 from rest_framework import generics
 from rest_framework.permissions import AllowAny, IsAdminUser
@@ -12,7 +12,7 @@ from core.exceptions import IdDoesNotExists, MercadoPagoError, PaymentAlreadyUse
 from users.models import User
 
 from .models import Payment, Plan
-from .serializers import WebhookPayloadSerializer, ExpiringPlansSerializer
+from .serializers import ExpiringPlansSerializer, WebhookPayloadSerializer
 from .services import (
     cancel_plan,
     check_validation_webhook,
@@ -312,16 +312,20 @@ class PlanCancelView(APIView):
 
 
 class ExpiringPlansView(generics.ListAPIView):
-    permission_classes = [AllowAny]
+    permission_classes = [IsAdminUser]
     serializer_class = ExpiringPlansSerializer
     pagination_class = None
 
     def get_queryset(self):
         today = timezone.localdate()
         limit = today + timedelta(days=10)
-        queryset = Plan.objects.filter(
-            is_valid=True,
-            expected_payment__range=(today, limit),
-        ).select_related("user").order_by("expected_payment", "id")
+        queryset = (
+            Plan.objects.filter(
+                is_valid=True,
+                expected_payment__range=(today, limit),
+            )
+            .select_related("user")
+            .order_by("expected_payment", "id")
+        )
 
         return queryset

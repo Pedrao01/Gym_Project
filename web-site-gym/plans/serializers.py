@@ -1,8 +1,8 @@
 from rest_framework import serializers
 
-from .models import Plan
-
 from users.models import User
+
+from .models import Plan
 
 
 class PlanSerializer(serializers.ModelSerializer):
@@ -19,6 +19,7 @@ class InnerDataSerializer(serializers.Serializer):
 class WebhookPayloadSerializer(serializers.Serializer):
     data = InnerDataSerializer(required=True)
 
+
 class UserBaseSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
@@ -30,10 +31,4 @@ class ExpiringPlansSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Plan
-        fields = [
-            "kind_plan",
-            "is_active",
-            "expected_payment",
-            "user"
-        ]
-
+        fields = ["kind_plan", "is_active", "expected_payment", "user"]

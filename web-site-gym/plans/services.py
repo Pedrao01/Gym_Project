@@ -1,5 +1,3 @@
-from datetime import date
-
 import decouple
 from dateutil.relativedelta import relativedelta
 from decouple import config
