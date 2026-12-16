@@ -1,5 +1,5 @@
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from dateutil.relativedelta import relativedelta
@@ -105,3 +105,42 @@ def payload_webhook(valid_user):
 def enable_log_propagation(monkeypatch):
     logger = logging.getLogger("plans")
     monkeypatch.setattr(logger, "propagate", True)
+
+
+@pytest.fixture
+def three_invalid_plans(create_five_users):
+    plans = []
+    days = [5, 1, 9]
+    for i in range(0, 3):
+        plan = Plan.objects.create(
+            user=create_five_users[i],
+            kind_plan="mensal",
+            expected_payment=timezone.localdate() + timedelta(days=days[i])
+        )
+        plans.append(plan)
+
+    return plans
+
+
+@pytest.fixture
+def three_invalid_plan_in_the_same_day():
+    plans = []
+    days = 5
+    ids = [2, 4, 1]
+
+    for i in range(0, 3):
+        user = User.objects.create_user(
+            id=ids[i],
+            username=f"user{i}",
+            email=f"user{i}.gmail.com",
+            phone_number=f"999998{i}",
+            password="12345678"
+        )
+        plan = Plan.objects.create(
+            user=user,
+            kind_plan="mensal",
+            expected_payment=timezone.localdate() + timedelta(days=days)
+        )
+        plans.append(plan)
+
+    return plans

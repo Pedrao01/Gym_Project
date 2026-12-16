@@ -586,3 +586,54 @@ class TestCancelPlan:
             "expires_at": valid_plan.expected_payment,
             "is_active": valid_plan.is_active,
         }
+
+
+class TestExpiringPlans:
+    url_base = reverse("expiring-plans")
+    url = f"{url_base}?days=10"
+
+    def test_return_401_unauthorized(self, api_client):
+        response = api_client.get(self.url_base)
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_return_403_forbidden(self, authenticated_client):
+        response = authenticated_client.get(self.url_base)
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_return_400_when_days_query_params_is_invalid(self, authenticated_admin):
+        url = f"{self.url_base}?days=abc"
+
+        response = authenticated_admin.get(url)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "A valid integer is required." in response.data["days"]
+
+    def test_return_400_when_days_query_params_is_not_sent(self, authenticated_admin):
+        response = authenticated_admin.get(self.url_base)
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "This field is required." in response.data["days"]
+
+    def test_return_list_of_users_in_order_by_expected_payment(self, authenticated_admin, three_invalid_plans):
+        today = timezone.localdate()
+
+        response = authenticated_admin.get(self.url)
+
+        returned = [item["expected_payment"] for item in response.data]
+
+        assert returned == [
+            str(today + timedelta(days=1)),
+            str(today + timedelta(days=5)),
+            str(today + timedelta(days=9))
+        ]
+
+    def test_return_list_of_users_in_order_by_expected_payment_and_id(
+        self, authenticated_admin, three_invalid_plan_in_the_same_day
+    ):
+        response = authenticated_admin.get(self.url)
+
+        resulted = [item["user"]["id"] for item in response.data]
+
+        assert resulted == [1, 2, 4]
