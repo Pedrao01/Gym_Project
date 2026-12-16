@@ -115,7 +115,7 @@ def three_invalid_plans(create_five_users):
         plan = Plan.objects.create(
             user=create_five_users[i],
             kind_plan="mensal",
-            expected_payment=timezone.localdate() + timedelta(days=days[i])
+            expected_payment=timezone.localdate() + timedelta(days=days[i]),
         )
         plans.append(plan)
 
@@ -130,16 +130,10 @@ def three_invalid_plan_in_the_same_day():
 
     for i in range(0, 3):
         user = User.objects.create_user(
-            id=ids[i],
-            username=f"user{i}",
-            email=f"user{i}.gmail.com",
-            phone_number=f"999998{i}",
-            password="12345678"
+            id=ids[i], username=f"user{i}", email=f"user{i}.gmail.com", phone_number=f"999998{i}", password="12345678"
         )
         plan = Plan.objects.create(
-            user=user,
-            kind_plan="mensal",
-            expected_payment=timezone.localdate() + timedelta(days=days)
+            user=user, kind_plan="mensal", expected_payment=timezone.localdate() + timedelta(days=days)
         )
         plans.append(plan)
 

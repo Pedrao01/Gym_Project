@@ -626,7 +626,7 @@ class TestExpiringPlans:
         assert returned == [
             str(today + timedelta(days=1)),
             str(today + timedelta(days=5)),
-            str(today + timedelta(days=9))
+            str(today + timedelta(days=9)),
         ]
 
     def test_return_list_of_users_in_order_by_expected_payment_and_id(
