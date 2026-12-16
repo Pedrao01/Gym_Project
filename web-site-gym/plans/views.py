@@ -12,7 +12,7 @@ from core.exceptions import IdDoesNotExists, MercadoPagoError, PaymentAlreadyUse
 from users.models import User
 
 from .models import Payment, Plan
-from .serializers import ExpiringPlansSerializer, WebhookPayloadSerializer
+from .serializers import ExpiringPlansSerializer, WebhookPayloadSerializer, DaysSerializer
 from .services import (
     cancel_plan,
     check_validation_webhook,
@@ -317,15 +317,18 @@ class ExpiringPlansView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
+        request = self.request.query_params
+        serializer_days = DaysSerializer(data=request)
+        serializer_days.is_valid(raise_exception=status.HTTP_400_BAD_REQUEST)
         today = timezone.localdate()
-        limit = today + timedelta(days=10)
+        limit = today + timedelta(days=serializer_days.validated_data["days"])
         queryset = (
             Plan.objects.filter(
                 is_valid=True,
                 expected_payment__range=(today, limit),
             )
             .select_related("user")
-            .order_by("expected_payment", "id")
+            .order_by("expected_payment", "user__id")
         )
 
         return queryset
