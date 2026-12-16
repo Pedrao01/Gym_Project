@@ -32,3 +32,7 @@ class ExpiringPlansSerializer(serializers.ModelSerializer):
     class Meta:
         model = Plan
         fields = ["kind_plan", "is_active", "expected_payment", "user"]
+
+
+class DaysSerializer(serializers.Serializer):
+    days = serializers.IntegerField()
