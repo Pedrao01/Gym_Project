@@ -47,5 +47,5 @@ urlpatterns = [
         UpdatePlanUserView.as_view(),
         name="update-plan-user",
     ),
-    path("gym/admin/expiring-plans/", ExpiringPlansView.as_view(), name="expiring_plans"),
+    path("gym/admin/expiring-plans/", ExpiringPlansView.as_view(), name="expiring-plans"),
 ]
