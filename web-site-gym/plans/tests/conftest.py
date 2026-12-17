@@ -108,7 +108,7 @@ def enable_log_propagation(monkeypatch):
 
 
 @pytest.fixture
-def three_invalid_plans(create_five_users):
+def three_invalid_plans(db, create_five_users):
     plans = []
     days = [5, 1, 9]
     for i in range(0, 3):
@@ -123,17 +123,60 @@ def three_invalid_plans(create_five_users):
 
 
 @pytest.fixture
-def three_invalid_plan_in_the_same_day():
+def three_expired_plans_in_the_same_day(db):
+    users = []
     plans = []
     days = 5
-    ids = [2, 4, 1]
 
     for i in range(0, 3):
         user = User.objects.create_user(
-            id=ids[i], username=f"user{i}", email=f"user{i}.gmail.com", phone_number=f"999998{i}", password="12345678"
+            username=f"user{i}", email=f"user{i}@gmail.com", phone_number=f"999998{i}", password="12345678"
         )
+        users.append(user)
+
+    for user in reversed(users):
         plan = Plan.objects.create(
             user=user, kind_plan="mensal", expected_payment=timezone.localdate() + timedelta(days=days)
+        )
+        plans.append(plan)
+
+    return plans
+
+
+@pytest.fixture
+def two_valid_plans_and_two_invalid_plans(db):
+    plans = []
+    days = 5
+    valid = [True, False, False, True]
+
+    for i in range(0, 3):
+        user = User.objects.create_user(
+            username=f"user{i}", email=f"user{i}@gmail.com", phone_number=f"999998{i}", password="12345678"
+        )
+        plan = Plan.objects.create(
+            user=user,
+            kind_plan="mensal",
+            expected_payment=timezone.localdate() + timedelta(days=days),
+            is_valid=valid[i],
+        )
+        plans.append(plan)
+
+    return plans
+
+
+@pytest.fixture
+def plan_expiring_7_days_and_plan_expiring_8_days(db):
+    plans = []
+    days = [7, 8]
+
+    for i in range(0, 2):
+        user = User.objects.create_user(
+            username=f"user{i}", email=f"user{i}@gmail.com", phone_number=f"999998{i}", password="12345678"
+        )
+        plan = Plan.objects.create(
+            user=user,
+            kind_plan="mensal",
+            expected_payment=timezone.localdate() + timedelta(days=days[i]),
         )
         plans.append(plan)
 

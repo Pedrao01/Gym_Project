@@ -319,7 +319,7 @@ class ExpiringPlansView(generics.ListAPIView):
     def get_queryset(self):
         request = self.request.query_params
         serializer_days = DaysSerializer(data=request)
-        serializer_days.is_valid(raise_exception=status.HTTP_400_BAD_REQUEST)
+        serializer_days.is_valid(raise_exception=True)
         today = timezone.localdate()
         limit = today + timedelta(days=serializer_days.validated_data["days"])
         queryset = (

@@ -31,8 +31,14 @@ class ExpiringPlansSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Plan
-        fields = ["kind_plan", "is_active", "expected_payment", "user"]
+        fields = ["id", "kind_plan", "is_active", "expected_payment", "user"]
 
 
 class DaysSerializer(serializers.Serializer):
-    days = serializers.IntegerField()
+    days = serializers.IntegerField(default=7)
+
+    def validate_days(self, value):
+        if 0 < value <= 10:
+            return value
+
+        raise serializers.ValidationError("days outside the range")
