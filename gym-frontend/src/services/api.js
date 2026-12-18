@@ -112,15 +112,6 @@ export const listUsers = async (page = 1, search = '') => {
   return { ok: r.ok, data: await r.json() };
 };
 
-export const toggleUserActive = async (userId, isActive) => {
-  const r = await fetchWithRefresh(`${API_BASE}/gym/admin/users/${userId}/`, {
-    method: 'PATCH',
-    headers: authHeaders(),
-    body: JSON.stringify({ is_active: isActive }),
-  });
-  return { ok: r.ok, data: await r.json() };
-};
-
 // ── Auth ───────────────────────────────────────────────
 
 export const refreshToken = async () => {

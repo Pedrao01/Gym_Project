@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { listUsers, getAdminStats, toggleUserActive } from '../services/api';
+import { listUsers, getAdminStats } from '../services/api';
 
 const PLAN_LABEL = { mensal: 'Mensal', trimestral: 'Trimestral', anual: 'Anual' };
 
@@ -12,12 +12,6 @@ export default function AdminUsuarios() {
   const [total, setTotal] = useState(0);
   // Começa carregando: a busca inicial roda ao montar
   const [loading, setLoading] = useState(true);
-  const [msg, setMsg] = useState(null);
-
-  const fetchStats = async () => {
-    const { ok, data } = await getAdminStats();
-    if (ok) setStats(data);
-  };
 
   const showUsers = (data) => {
     setUsers(data.results || []);
@@ -66,27 +60,6 @@ export default function AdminUsuarios() {
     fetchUsers(p, search);
   };
 
-  const handleToggle = async (user) => {
-    const newStatus = !user.plan.is_active;
-
-    const { ok } = await toggleUserActive(user.id, !user.plan.is_active);
-    if (ok) {
-      setUsers(prev =>
-        prev.map(u => u.id === user.id
-         ? { ...u, plan: { ...u.plan, is_active: newStatus } }
-         : u
-        )
-      );
-      fetchStats()
-
-      setMsg({ type: 'success', text: `Usuário ${user.username} ${!user.plan.is_active ? 'ativado' : 'desativado'}.` });
-      setTimeout(() => setMsg(null), 2500);
-    } else {
-      setMsg({ type: 'error', text: 'Erro ao atualizar usuário.' });
-      setTimeout(() => setMsg(null), 2500);
-    }
-  };
-
   return (
     <div>
       <h1 className="font-bebas text-3xl tracking-widest text-gray-800 mb-5">Usuários</h1>
@@ -106,15 +79,6 @@ export default function AdminUsuarios() {
             <p className="font-bebas text-4xl tracking-wide text-red-700">{stats.without_plan}</p>
             <p className="text-xs font-medium text-gray-400 uppercase tracking-widest mt-1">Sem plano ativo</p>
           </div>
-        </div>
-      )}
-
-      {/* Mensagem de feedback */}
-      {msg && (
-        <div className={`text-sm px-3 py-2 rounded-lg mb-4 ${
-          msg.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
-        }`}>
-          {msg.text}
         </div>
       )}
 
@@ -152,19 +116,18 @@ export default function AdminUsuarios() {
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-widest">Telefone</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-widest">Plano</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-widest">Status</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-widest">Ação</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-400">
+                <td colSpan={5} className="px-4 py-8 text-center text-sm text-gray-400">
                   Carregando...
                 </td>
               </tr>
             ) : users.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-400">
+                <td colSpan={5} className="px-4 py-8 text-center text-sm text-gray-400">
                   Nenhum usuário encontrado.
                 </td>
               </tr>
@@ -176,7 +139,7 @@ export default function AdminUsuarios() {
                 <td className="px-4 py-3">
                   {user.plan ? (
                     <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
-                      {PLAN_LABEL[user.plan.kind_plan] || user.plan.kindplan}
+                      {PLAN_LABEL[user.plan.kind_plan] || user.plan.kind_plan}
                     </span>
                   ) : (
                     <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">
@@ -186,24 +149,12 @@ export default function AdminUsuarios() {
                 </td>
                 <td className="px-4 py-3">
                   <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${
-                    user.plan.is_active
+                    user.plan?.is_active
                       ? 'bg-green-50 text-green-700'
                       : 'bg-red-50 text-red-600'
                   }`}>
                     {user.plan.is_active ? '● Ativo' : '● Inativo'}
                   </span>
-                </td>
-                <td className="px-4 py-3">
-                  <button
-                    onClick={() => handleToggle(user)}
-                    className={`text-xs px-3 py-1.5 rounded-lg border transition-colors ${
-                      user.plan.is_active
-                        ? 'text-red-600 bg-red-50 border-red-200 hover:bg-red-100'
-                        : 'text-green-700 bg-green-50 border-green-200 hover:bg-green-100'
-                    }`}
-                  >
-                    {user.plan.is_active ? 'Desativar' : 'Ativar'}
-                  </button>
                 </td>
               </tr>
             ))}

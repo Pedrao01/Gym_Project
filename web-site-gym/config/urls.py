@@ -25,7 +25,6 @@ from users.views import (
     ListUsersView,
     MyTokenObtainPairView,
     StatsView,
-    UpdatePlanUserView,
     UserView,
 )
 
@@ -42,10 +41,5 @@ urlpatterns = [
     path("gym/plan/cancel/", PlanCancelView.as_view(), name="plan-cancel"),
     path("gym/admin/stats/", StatsView.as_view(), name="admin-stats"),
     path("gym/admin/users/", ListUsersView.as_view(), name="list-users"),
-    path(
-        "gym/admin/users/<int:user_id>/",
-        UpdatePlanUserView.as_view(),
-        name="update-plan-user",
-    ),
     path("gym/admin/expiring-plans/", ExpiringPlansView.as_view(), name="expiring-plans"),
 ]

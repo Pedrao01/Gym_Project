@@ -62,21 +62,3 @@ def test_update_user_raises_unexpected_exception(valid_user):
                 email="cabeca@gmail.com",
                 phone_number="74999458944",
             )
-
-
-def test_update_user_plan(valid_user, valid_plan):
-    user = update_user_plan(valid_user.id, False)
-
-    assert user.plan.is_active is False
-    valid_plan.refresh_from_db()
-    assert valid_plan.is_active is False
-
-
-def test_try_update_user_with_invalid_id(valid_user):
-    with pytest.raises(Http404, match="No User matches the given query."):
-        update_user_plan(3, False)
-
-
-def test_try_update_user_that_dont_have_plan(valid_user):
-    with pytest.raises(Http404, match="No Plan matches the given query."):
-        update_user_plan(valid_user.id, False)
