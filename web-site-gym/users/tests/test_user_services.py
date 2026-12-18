@@ -2,9 +2,8 @@ from unittest.mock import patch
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.http import Http404
 
-from users.services import creates_user, get_by_username, update_user, update_user_plan
+from users.services import creates_user, get_by_username, update_user
 
 
 def test_get_user_by_username_function(valid_user):

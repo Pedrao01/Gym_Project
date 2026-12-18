@@ -10,7 +10,7 @@ from plans.models import Plan
 
 from .models import User
 from .serializers import MyTokenSerializer, UpdateUserSerializer, UserSerializer
-from .services import creates_user, get_by_username, update_user, update_user_plan
+from .services import creates_user, get_by_username, update_user
 
 # Create your views here.
 
