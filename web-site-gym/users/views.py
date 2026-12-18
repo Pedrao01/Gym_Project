@@ -10,7 +10,7 @@ from plans.models import Plan
 
 from .models import User
 from .serializers import MyTokenSerializer, UpdateUserSerializer, UserSerializer
-from .services import creates_user, get_by_username, update_user, update_user_plan
+from .services import creates_user, get_by_username, update_user
 
 # Create your views here.
 
@@ -87,21 +87,3 @@ class ListUsersView(generics.ListAPIView):
         queryset = User.objects.filter(plan__isnull=False).select_related("plan").order_by("id")
 
         return queryset
-
-
-class UpdatePlanUserView(generics.UpdateAPIView):
-    permission_classes = [IsAdminUser]
-
-    def patch(self, request, *args, **kwargs):
-        if "is_active" not in request.data:
-            return Response(
-                {"error": "You must send 'is_active' in the body"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if not isinstance(request.data["is_active"], bool):
-            return Response({"error": "is_active must be bool"}, status=status.HTTP_400_BAD_REQUEST)
-
-        user = update_user_plan(kwargs["user_id"], request.data["is_active"])
-        serializer = UserSerializer(user)
-
-        return Response(serializer.data, status=status.HTTP_200_OK)
