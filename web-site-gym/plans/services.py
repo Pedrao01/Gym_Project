@@ -66,13 +66,12 @@ def get_payment_mercadopago(payment_id: int) -> dict:
 def update_plan(user: User, plan_kind: str):
     with transaction.atomic():
         plan = Plan.objects.get(user=user)
+        number_months = PLANS.get(plan_kind).get("number_months")
+        plan = update_next_payment(plan, number_months)
         plan.is_active = True
         plan.is_valid = True
         plan.kind_plan = plan_kind
         plan.save(update_fields=["is_active", "is_valid", "kind_plan"])
-
-        number_months = PLANS.get(plan_kind).get("number_months")
-        plan = update_next_payment(plan, number_months)
 
         return plan
 
@@ -89,11 +88,14 @@ def create_plan(user: User, kind_plan: str) -> Plan:
 
 
 def update_next_payment(plan: Plan, plan_months: int):
-    data = plan.expected_payment
-    if data is None:
-        data = timezone.localdate()
+    today = timezone.localdate()
+    plan_date = plan.expected_payment
+    if plan_date is None:
+        plan_date = today
+    elif plan_date <= today:
+        plan_date = today
 
-    next_payment = data + relativedelta(months=plan_months)
+    next_payment = plan_date + relativedelta(months=plan_months)
 
     plan.expected_payment = next_payment
     plan.save(update_fields=["expected_payment"])

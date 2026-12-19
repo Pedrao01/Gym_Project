@@ -1,5 +1,6 @@
+from datetime import timedelta
+
 import pytest
-from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -32,7 +33,7 @@ def valid_plan(db, valid_user):
     return Plan.objects.create(
         user=valid_user,
         kind_plan="mensal",
-        expected_payment=timezone.now().date() + relativedelta(months=1),
+        expected_payment=timezone.localdate() + timedelta(days=2),
     )
 
 

@@ -20,7 +20,7 @@ from plans.services import (
 
 
 def test_plan_create_successful(valid_user, next_payment_data):
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     plan = create_plan(user=valid_user, kind_plan="mensal")
 
@@ -32,31 +32,37 @@ def test_plan_create_successful(valid_user, next_payment_data):
 
 
 def test_update_plan_when_is_not_active(valid_user, inactive_plan, next_payment_data):
-    base_date = inactive_plan.expected_payment
 
     updated_plan = update_plan(user=valid_user, plan_kind="mensal")
 
     assert updated_plan.user == valid_user
-    assert updated_plan.expected_payment == next_payment_data(base_date)
+    assert updated_plan.expected_payment == next_payment_data(timezone.localdate())
     assert updated_plan.is_active is True
 
 
 def test_update_plan_next_payment(valid_plan_but_with_invalid_date, next_payment_data):
     number_months = PLANS[valid_plan_but_with_invalid_date.kind_plan]["number_months"]
-    base_date = valid_plan_but_with_invalid_date.expected_payment
 
     updated_plan = update_next_payment(valid_plan_but_with_invalid_date, number_months)
 
-    assert updated_plan.expected_payment == next_payment_data(base_date)
+    assert updated_plan.expected_payment == next_payment_data(timezone.localdate())
 
 
-def test_update_next_payment_when_expected_payment_is_none(valid_user, inactive_plan, next_payment_data):
-    inactive_plan.expected_payment = None
-    data = timezone.now().date()
+def test_update_next_payment_when_plan_is_invalid(valid_user, invalid_plan, next_payment_data):
+    data = timezone.localdate()
 
-    updated_plan = update_next_payment(inactive_plan, 1)
+    updated_plan = update_next_payment(invalid_plan, 1)
 
     assert updated_plan.expected_payment == next_payment_data(data, 1)
+
+
+def test_update_next_payment_when_expected_payment_is_None(invalid_plan, next_payment_data):
+    invalid_plan.expected_payment = None
+    invalid_plan.save()
+
+    plan = update_next_payment(invalid_plan, 1)
+
+    assert plan.expected_payment == next_payment_data(timezone.localdate())
 
 
 def test_cancel_plan_while_is_valid(valid_user, valid_plan):
@@ -105,12 +111,12 @@ def test_when_create_payment_raise_integrityError(valid_user, temporary_user_wit
         create_payment(valid_user, "123456", "mensal")
 
 
-def test_when_confirm_payment_already_has_plan_just_update(valid_user, invalid_plan):
+def test_when_confirm_payment_already_has_plan_just_update(valid_user, inactive_plan, next_payment_data):
     plan: Plan = confirm_payment(valid_user, "123456", "mensal")
 
     assert plan.user == valid_user
     assert plan.kind_plan == "mensal"
-    assert plan.expected_payment == timezone.now().date()
+    assert plan.expected_payment == next_payment_data(timezone.localdate())
     assert plan.is_active is True
     assert plan.is_valid is True
 
@@ -123,7 +129,7 @@ def test_confirm_payment_create_a_plan_when_do_not_have(valid_user, next_payment
     assert Plan.objects.filter(user=valid_user).exists() is True
     assert plan.user == valid_user
     assert plan.kind_plan == "mensal"
-    assert plan.expected_payment == next_payment_data(timezone.now().date())
+    assert plan.expected_payment == next_payment_data(timezone.localdate())
     assert plan.is_valid is True
     assert plan.is_active is True
 

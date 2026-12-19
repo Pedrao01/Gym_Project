@@ -8,6 +8,6 @@ from .models import Plan
 def check_expired_plans():
     today = timezone.localdate()
     expired_plans = Plan.objects.filter(is_valid=True, expected_payment__isnull=False, expected_payment__lte=today)
-    total = expired_plans.update(is_active=False, is_valid=False, expected_payment=None)
+    total = expired_plans.update(is_active=False, is_valid=False)
 
     return total

@@ -20,10 +20,7 @@ def next_payment_data():
 @pytest.fixture
 def inactive_plan(db, valid_user):
     return Plan.objects.create(
-        user=valid_user,
-        kind_plan="mensal",
-        is_active=False,
-        expected_payment=timezone.now().date() - relativedelta(months=1),
+        user=valid_user, kind_plan="mensal", is_active=False, expected_payment=timezone.localdate() - timedelta(days=2)
     )
 
 
@@ -34,7 +31,7 @@ def invalid_plan(db, valid_user):
         kind_plan="mensal",
         is_valid=False,
         is_active=False,
-        expected_payment=timezone.now().date() - relativedelta(months=1),
+        expected_payment=timezone.localdate() - timedelta(days=2),
     )
 
 
@@ -63,7 +60,7 @@ def five_plans_with_invalid_date(db, create_five_users):
         plan = Plan.objects.create(
             user=create_five_users[i],
             kind_plan="mensal",
-            expected_payment=timezone.now().date() - relativedelta(months=1),
+            expected_payment=timezone.now().date() - timedelta(days=2),
         )
 
         plans.append(plan)
@@ -177,6 +174,24 @@ def plan_expiring_7_days_and_plan_expiring_8_days(db):
             user=user,
             kind_plan="mensal",
             expected_payment=timezone.localdate() + timedelta(days=days[i]),
+        )
+        plans.append(plan)
+
+    return plans
+
+
+@pytest.fixture
+def plan_expiring_today_and_tomorrow(db):
+    plans = []
+
+    for i in range(0, 2):
+        user = User.objects.create_user(
+            username=f"user{i}", email=f"user{i}@gmail.com", phone_number=f"999998{i}", password="12345678"
+        )
+        plan = Plan.objects.create(
+            user=user,
+            kind_plan="mensal",
+            expected_payment=timezone.localdate() + timedelta(days=i),
         )
         plans.append(plan)
 
