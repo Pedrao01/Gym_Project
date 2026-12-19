@@ -60,7 +60,7 @@ def five_plans_with_invalid_date(db, create_five_users):
         plan = Plan.objects.create(
             user=create_five_users[i],
             kind_plan="mensal",
-            expected_payment=timezone.now().date() - timedelta(days=2),
+            expected_payment=timezone.localdate() - timedelta(days=2),
         )
 
         plans.append(plan)
