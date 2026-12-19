@@ -153,7 +153,7 @@ export default function AdminUsuarios() {
                       ? 'bg-green-50 text-green-700'
                       : 'bg-red-50 text-red-600'
                   }`}>
-                    {user.plan.is_active ? '● Ativo' : '● Inativo'}
+                    {user.plan?.is_active ? '● Ativo' : '● Inativo'}
                   </span>
                 </td>
               </tr>
