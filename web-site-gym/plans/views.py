@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
@@ -223,6 +224,13 @@ class WebhookView(APIView):
             )
             return Response({"error": "payment is not provide from app"}, status=status.HTTP_200_OK)
 
+        payment_value = result_payment.get("transaction_amount")
+        try:
+            payment_value = Decimal(str(payment_value))
+        except (InvalidOperation, TypeError):
+            logger.warning("MP Error: payment_id=%s motive=%s", payment_id, "Invalid-payment-amount-in-body-MP")
+
+            return Response({"error": "Invalid payment amount in the request body (MP)"}, status=status.HTTP_200_OK)
         try:
             user = User.objects.get(id=payment_user_id)
         except (ObjectDoesNotExist, ValueError):
@@ -234,7 +242,7 @@ class WebhookView(APIView):
             return Response({"error": "User doesn't exists"}, status=status.HTTP_200_OK)
 
         try:
-            plan: Plan = confirm_payment(user, str(payment_id), plan_kind)
+            plan: Plan = confirm_payment(user, str(payment_id), plan_kind, payment_value)
 
             logger.info(
                 "webhook success: payment_id=%s user_id=%s plan_status=%s",

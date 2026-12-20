@@ -1,3 +1,4 @@
+import decimal
 import logging
 from datetime import date, timedelta
 
@@ -48,6 +49,7 @@ def valid_plan_but_with_invalid_date(db, valid_user):
 def payment_mock_valid(valid_user, valid_plan):
     return {
         "status": "approved",
+        "transaction_amount": decimal.Decimal("50.00"),
         "additional_info": {"items": [{"id": str(valid_user.id), "category_id": valid_plan.kind_plan}]},
     }
 

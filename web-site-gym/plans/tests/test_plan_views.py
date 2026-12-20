@@ -1,3 +1,4 @@
+import decimal
 import hashlib
 import hmac
 import logging
@@ -370,6 +371,25 @@ class TestWebhook:
         assert response.data == {"error": "payment is not provide from app"}
         assert response.status_code == status.HTTP_200_OK
 
+    @pytest.mark.parametrize("invalid_amount", [None, "abc"])
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_MP_return_payment_value_is_none_or_invalid_value(
+        self, mock_check, mock_mp, api_client, valid_user, payload_webhook, invalid_amount, caplog
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": invalid_amount,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data == {"error": "Invalid payment amount in the request body (MP)"}
+        assert "MP Error: payment_id=123456 motive=Invalid-payment-amount-in-body-MP" in caplog.text
+
     @pytest.mark.parametrize("invalid_id_user", ["123721", "abc"])
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook", return_value="")
@@ -378,6 +398,7 @@ class TestWebhook:
     ):
         mock_mp.return_value = {
             "status": "approved",
+            "transaction_amount": decimal.Decimal("50.00"),
             "additional_info": {"items": [{"id": invalid_id_user, "category_id": "mensal"}]},
         }
         with caplog.at_level(logging.ERROR, logger="plans"):
@@ -433,6 +454,7 @@ class TestWebhook:
         mock_check.return_value = ""
         mock_mp.return_value = {
             "status": "approved",
+            "transaction_amount": decimal.Decimal("50.00"),
             "additional_info": {"items": [{"id": str(valid_user.id), "category_id": inactive_plan.kind_plan}]},
         }
 
