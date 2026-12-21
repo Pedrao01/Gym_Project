@@ -230,7 +230,9 @@ class WebhookView(APIView):
         except (InvalidOperation, TypeError):
             logger.error(
                 "MP Error: payment_id=%s value=%s motive=%s",
-                payment_id, payment_value, "Invalid-payment-amount-in-response-MP",
+                payment_id,
+                payment_value,
+                "Invalid-payment-amount-in-response-MP",
             )
 
             return Response({"error": "Invalid payment amount in the response (MP)"}, status=status.HTTP_200_OK)

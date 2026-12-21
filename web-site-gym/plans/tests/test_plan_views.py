@@ -388,7 +388,10 @@ class TestWebhook:
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "Invalid payment amount in the response (MP)"}
-        assert f"MP Error: payment_id=123456 value={invalid_amount} motive=Invalid-payment-amount-in-response-MP" in caplog.text
+        assert (
+            f"MP Error: payment_id=123456 value={invalid_amount} motive=Invalid-payment-amount-in-response-MP"
+            in caplog.text
+        )
 
     @pytest.mark.parametrize("invalid_id_user", ["123721", "abc"])
     @patch("plans.views.get_payment_mercadopago")
@@ -427,7 +430,7 @@ class TestWebhook:
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_if_payment_value_was_record(
-            self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
     ):
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
