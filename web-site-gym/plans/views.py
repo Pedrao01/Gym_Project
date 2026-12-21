@@ -228,9 +228,12 @@ class WebhookView(APIView):
         try:
             payment_value = Decimal(str(payment_value))
         except (InvalidOperation, TypeError):
-            logger.warning("MP Error: payment_id=%s motive=%s", payment_id, "Invalid-payment-amount-in-body-MP")
+            logger.error(
+                "MP Error: payment_id=%s value=%s motive=%s",
+                payment_id, payment_value, "Invalid-payment-amount-in-response-MP",
+            )
 
-            return Response({"error": "Invalid payment amount in the request body (MP)"}, status=status.HTTP_200_OK)
+            return Response({"error": "Invalid payment amount in the response (MP)"}, status=status.HTTP_200_OK)
         try:
             user = User.objects.get(id=payment_user_id)
         except (ObjectDoesNotExist, ValueError):

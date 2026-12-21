@@ -387,8 +387,8 @@ class TestWebhook:
             response = api_client.post(self.url, payload_webhook, format="json")
 
         assert response.status_code == status.HTTP_200_OK
-        assert response.data == {"error": "Invalid payment amount in the request body (MP)"}
-        assert "MP Error: payment_id=123456 motive=Invalid-payment-amount-in-body-MP" in caplog.text
+        assert response.data == {"error": "Invalid payment amount in the response (MP)"}
+        assert f"MP Error: payment_id=123456 value={invalid_amount} motive=Invalid-payment-amount-in-response-MP" in caplog.text
 
     @pytest.mark.parametrize("invalid_id_user", ["123721", "abc"])
     @patch("plans.views.get_payment_mercadopago")
@@ -398,7 +398,7 @@ class TestWebhook:
     ):
         mock_mp.return_value = {
             "status": "approved",
-            "transaction_amount": decimal.Decimal("50.00"),
+            "transaction_amount": 50.00,
             "additional_info": {"items": [{"id": invalid_id_user, "category_id": "mensal"}]},
         }
         with caplog.at_level(logging.ERROR, logger="plans"):
@@ -413,7 +413,7 @@ class TestWebhook:
     @patch("plans.views.check_validation_webhook")
     def test_return_201_and_plan_data_when_everything_ok(
         self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
-    ):  # You stopped here
+    ):
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
 
@@ -423,6 +423,20 @@ class TestWebhook:
         assert response.data == {"code": "plan_activated"}
         assert Payment.objects.filter(payment_id=payload_webhook["data"]["id"]).exists() is True
         assert Plan.objects.filter(user=valid_user, is_active=True)
+
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook")
+    def test_if_payment_value_was_record(
+            self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
+    ):
+        mock_check.return_value = ""
+        mock_mp.return_value = payment_mock_valid
+
+        response = api_client.post(self.url, payload_webhook, format="json")
+
+        payment = Payment.objects.get(payment_id="123456")
+        assert payment.payment_value == decimal.Decimal("50.00")
+        assert response.status_code == status.HTTP_201_CREATED
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
@@ -454,7 +468,7 @@ class TestWebhook:
         mock_check.return_value = ""
         mock_mp.return_value = {
             "status": "approved",
-            "transaction_amount": decimal.Decimal("50.00"),
+            "transaction_amount": 50.00,
             "additional_info": {"items": [{"id": str(valid_user.id), "category_id": inactive_plan.kind_plan}]},
         }
 
