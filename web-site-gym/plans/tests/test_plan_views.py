@@ -371,15 +371,14 @@ class TestWebhook:
         assert response.data == {"error": "payment is not provide from app"}
         assert response.status_code == status.HTTP_200_OK
 
-    @pytest.mark.parametrize("invalid_amount", [None, "abc"])
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook", return_value="")
-    def test_when_MP_return_payment_value_is_none_or_invalid_value(
-        self, mock_check, mock_mp, api_client, valid_user, payload_webhook, invalid_amount, caplog
+    def test_when_MP_return_payment_value_is_an_invalid_value(
+        self, mock_check, mock_mp, api_client, valid_user, payload_webhook, caplog
     ):
         mock_mp.return_value = {
             "status": "approved",
-            "transaction_amount": invalid_amount,
+            "transaction_amount": "abc",
             "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
         }
 
@@ -389,7 +388,7 @@ class TestWebhook:
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "Invalid payment amount in the response (MP)"}
         assert (
-            f"MP Error: payment_id=123456 value={invalid_amount} motive=Invalid-payment-amount-in-response-MP"
+            "MP Error: payment_id=123456 value=abc motive=Invalid-payment-amount-in-response-MP"
             in caplog.text
         )
 
@@ -411,6 +410,53 @@ class TestWebhook:
         assert response.status_code == status.HTTP_200_OK
         assert response.data == {"error": "User doesn't exists"}
         mock_mp.assert_called_once_with("123456")
+
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_value_is_negative(
+            self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid, caplog
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": -5,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert "MP Error: payment_id=123456 value=-5 motive=Invalid-payment-amount-in-response-MP" in caplog.text
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data == {"error": "Invalid payment amount in the response (MP)"}
+
+    @pytest.mark.parametrize("invalid_values", ["NaN", "Infinity"])
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_value_is_NaN_or_Infinity(
+            self, mock_check,
+            mock_mp,
+            api_client,
+            payload_webhook,
+            valid_user,
+            payment_mock_valid,
+            invalid_values,
+            caplog,
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": invalid_values,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.ERROR, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert (
+            f"MP Error: payment_id=123456 value={invalid_values} motive=Invalid-payment-amount-in-response-MP" in
+            caplog.text
+        )
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data == {"error": "Invalid payment amount in the response (MP)"}
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
@@ -440,6 +486,51 @@ class TestWebhook:
         payment = Payment.objects.get(payment_id="123456")
         assert payment.payment_value == decimal.Decimal("50.00")
         assert response.status_code == status.HTTP_201_CREATED
+
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook")
+    def test_when_payment_value_is_None(
+            self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid, caplog
+    ):
+        mock_check.return_value = ""
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": None,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+        with caplog.at_level(logging.ERROR, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert Payment.objects.get(payment_id="123456").payment_value is None
+        assert f"MP Error: payment_id=123456 value={None} motive=Payment-is-None" in caplog.text
+        assert response.status_code == status.HTTP_201_CREATED
+
+    @pytest.mark.parametrize("unexpected_values", [12.00, 49.00, 479.00])
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_value_is_unexpected_value(
+            self,
+            mock_check,
+            mock_mp,
+            api_client,
+            payload_webhook,
+            valid_user,
+            payment_mock_valid,
+            unexpected_values,
+            caplog,
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": unexpected_values,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.ERROR, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert f"MP Error: payment_id=123456 value={unexpected_values} motive=unexpected-payment-value" in caplog.text
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Plan.objects.filter(user=valid_user).exists()
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")

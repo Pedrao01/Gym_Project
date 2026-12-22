@@ -225,17 +225,34 @@ class WebhookView(APIView):
             return Response({"error": "payment is not provide from app"}, status=status.HTTP_200_OK)
 
         payment_value = result_payment.get("transaction_amount")
-        try:
-            payment_value = Decimal(str(payment_value))
-        except (InvalidOperation, TypeError):
+
+        if payment_value is not None:
+            try:
+                payment_value = Decimal(str(payment_value))
+
+                if not payment_value.is_finite() or payment_value < 0:
+                    raise ValueError
+
+                if payment_value not in [50.00, 120.00, 480.00]:
+                    logger.error(
+                        "MP Error: payment_id=%s value=%s motive=%s",
+                        payment_id, payment_value, "unexpected-payment-value"
+                    )
+
+            except (InvalidOperation, TypeError, ValueError):
+                logger.error(
+                    "MP Error: payment_id=%s value=%s motive=%s",
+                    payment_id,
+                    payment_value,
+                    "Invalid-payment-amount-in-response-MP",
+                )
+
+                return Response({"error": "Invalid payment amount in the response (MP)"}, status=status.HTTP_200_OK)
+        else:
             logger.error(
                 "MP Error: payment_id=%s value=%s motive=%s",
-                payment_id,
-                payment_value,
-                "Invalid-payment-amount-in-response-MP",
+                payment_id, payment_value, "Payment-is-None"
             )
-
-            return Response({"error": "Invalid payment amount in the response (MP)"}, status=status.HTTP_200_OK)
         try:
             user = User.objects.get(id=payment_user_id)
         except (ObjectDoesNotExist, ValueError):
