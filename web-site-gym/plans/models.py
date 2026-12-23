@@ -39,5 +39,6 @@ class Payment(models.Model):
     payment_id = models.CharField(max_length=20, unique=True, null=False)
     payment_plan_name = models.CharField(max_length=15, choices=KindPlan.choices, null=False)
     payment_date = models.DateField(auto_now_add=True)
+    payment_value = models.DecimalField(max_digits=10, null=True, blank=False, decimal_places=2)
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="payment")

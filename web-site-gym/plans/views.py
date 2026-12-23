@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
@@ -12,6 +13,7 @@ from core.exceptions import IdDoesNotExists, MercadoPagoError, PaymentAlreadyUse
 from users.models import User
 
 from .models import Payment, Plan
+from .plans import PLANS
 from .serializers import DaysSerializer, ExpiringPlansSerializer, WebhookPayloadSerializer
 from .services import (
     cancel_plan,
@@ -223,6 +225,33 @@ class WebhookView(APIView):
             )
             return Response({"error": "payment is not provide from app"}, status=status.HTTP_200_OK)
 
+        payment_value = result_payment.get("transaction_amount")
+
+        if payment_value is not None:
+            try:
+                payment_value = Decimal(str(payment_value))
+
+                if not payment_value.is_finite() or payment_value < 0:
+                    raise ValueError
+
+                if payment_value != Decimal(str(PLANS[plan_kind]["unit_price"])):
+                    logger.error(
+                        "MP Error: payment_id=%s value=%s motive=%s",
+                        payment_id,
+                        payment_value,
+                        "unexpected-payment-value",
+                    )
+
+            except (InvalidOperation, TypeError, ValueError):
+                logger.error(
+                    "MP Error: payment_id=%s value=%s motive=%s",
+                    payment_id,
+                    payment_value,
+                    "Invalid-payment-amount-in-response-MP",
+                )
+                payment_value = None
+        else:
+            logger.error("MP Error: payment_id=%s value=%s motive=%s", payment_id, payment_value, "Payment-is-None")
         try:
             user = User.objects.get(id=payment_user_id)
         except (ObjectDoesNotExist, ValueError):
@@ -234,7 +263,7 @@ class WebhookView(APIView):
             return Response({"error": "User doesn't exists"}, status=status.HTTP_200_OK)
 
         try:
-            plan: Plan = confirm_payment(user, str(payment_id), plan_kind)
+            plan: Plan = confirm_payment(user, str(payment_id), plan_kind, payment_value)
 
             logger.info(
                 "webhook success: payment_id=%s user_id=%s plan_status=%s",

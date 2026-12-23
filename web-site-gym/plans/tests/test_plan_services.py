@@ -1,3 +1,4 @@
+from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
@@ -99,20 +100,21 @@ def test_user_plan_is_active_when_no_plan(valid_user):
 
 
 def test_when_create_payment_OK(valid_user):
-    payment: Payment = create_payment(valid_user, "123456", "mensal")
+    payment: Payment = create_payment(valid_user, "123456", "mensal", Decimal(str(50.00)))
 
     assert payment.user == valid_user
     assert payment.payment_id == "123456"
     assert payment.payment_plan_name == "mensal"
+    assert payment.payment_value == Decimal("50.00")
 
 
 def test_when_create_payment_raise_integrityError(valid_user, temporary_user_with_payment):
     with pytest.raises(PaymentAlreadyUsed, match="This payment was already used"):
-        create_payment(valid_user, "123456", "mensal")
+        create_payment(valid_user, "123456", "mensal", Decimal("50.00"))
 
 
 def test_when_confirm_payment_already_has_plan_just_update(valid_user, inactive_plan, next_payment_data):
-    plan: Plan = confirm_payment(valid_user, "123456", "mensal")
+    plan: Plan = confirm_payment(valid_user, "123456", "mensal", Decimal("50.00"))
 
     assert plan.user == valid_user
     assert plan.kind_plan == "mensal"
@@ -124,7 +126,7 @@ def test_when_confirm_payment_already_has_plan_just_update(valid_user, inactive_
 def test_confirm_payment_create_a_plan_when_do_not_have(valid_user, next_payment_data):
     assert Plan.objects.filter(user=valid_user).exists() is False
 
-    plan: Plan = confirm_payment(valid_user, "123456", "mensal")
+    plan: Plan = confirm_payment(valid_user, "123456", "mensal", Decimal("50.00"))
 
     assert Plan.objects.filter(user=valid_user).exists() is True
     assert plan.user == valid_user

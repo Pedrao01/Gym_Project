@@ -1,3 +1,5 @@
+import decimal
+
 import decouple
 from dateutil.relativedelta import relativedelta
 from decouple import config
@@ -130,12 +132,13 @@ def user_plan_is_active(user: User):
         return False
 
 
-def create_payment(user: User, payment_id: str, payment_plan_name: str):
+def create_payment(user: User, payment_id: str, payment_plan_name: str, payment_value: decimal.Decimal):
     try:
         with transaction.atomic():
             payment_user = Payment.objects.create(
                 payment_id=payment_id,
                 payment_plan_name=payment_plan_name,
+                payment_value=payment_value,
                 user=user,
             )
 
@@ -144,9 +147,9 @@ def create_payment(user: User, payment_id: str, payment_plan_name: str):
         raise PaymentAlreadyUsed("This payment was already used")
 
 
-def confirm_payment(user: User, payment_id: str, plan_kind: str):
+def confirm_payment(user: User, payment_id: str, plan_kind: str, payment_value: decimal.Decimal):
     with transaction.atomic():
-        create_payment(user, payment_id, plan_kind)
+        create_payment(user, payment_id, plan_kind, payment_value)
 
         if Plan.objects.filter(user=user).exists():
             plan = update_plan(user, plan_kind)

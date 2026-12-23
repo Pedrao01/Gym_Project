@@ -1,3 +1,4 @@
+import decimal
 import hashlib
 import hmac
 import logging
@@ -370,6 +371,24 @@ class TestWebhook:
         assert response.data == {"error": "payment is not provide from app"}
         assert response.status_code == status.HTTP_200_OK
 
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_MP_return_payment_value_is_an_invalid_value(
+        self, mock_check, mock_mp, api_client, valid_user, payload_webhook, caplog
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": "abc",
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert "MP Error: payment_id=123456 value=abc motive=Invalid-payment-amount-in-response-MP" in caplog.text
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Payment.objects.get(payment_id="123456").payment_value is None
+
     @pytest.mark.parametrize("invalid_id_user", ["123721", "abc"])
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook", return_value="")
@@ -378,6 +397,7 @@ class TestWebhook:
     ):
         mock_mp.return_value = {
             "status": "approved",
+            "transaction_amount": 50.00,
             "additional_info": {"items": [{"id": invalid_id_user, "category_id": "mensal"}]},
         }
         with caplog.at_level(logging.ERROR, logger="plans"):
@@ -388,11 +408,87 @@ class TestWebhook:
         assert response.data == {"error": "User doesn't exists"}
         mock_mp.assert_called_once_with("123456")
 
+    @pytest.mark.parametrize(
+        "payment_values",
+        [
+            ("mensal", 50.00),
+            ("trimestral", 120.00),
+        ],
+    )
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_values_are_the_same_from_PLANS(
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid, payment_values, caplog
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": payment_values[1],
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": payment_values[0]}]},
+        }
+        with caplog.at_level(logging.INFO, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert len(caplog.record_tuples) == 1
+        assert Payment.objects.get(payment_id="123456").payment_value == decimal.Decimal(payment_values[1])
+        assert (
+            f"webhook success: payment_id=123456 user_id={valid_user.id} plan_status={valid_user.plan.is_active}"
+            in caplog.text
+        )
+        assert response.status_code == status.HTTP_201_CREATED
+
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_value_is_negative(
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid, caplog
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": -5,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.WARNING, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert "MP Error: payment_id=123456 value=-5 motive=Invalid-payment-amount-in-response-MP" in caplog.text
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Payment.objects.get(payment_id="123456").payment_value is None
+
+    @pytest.mark.parametrize("invalid_values", ["NaN", "Infinity"])
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_value_is_NaN_or_Infinity(
+        self,
+        mock_check,
+        mock_mp,
+        api_client,
+        payload_webhook,
+        valid_user,
+        payment_mock_valid,
+        invalid_values,
+        caplog,
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": invalid_values,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.ERROR, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert (
+            f"MP Error: payment_id=123456 value={invalid_values} motive=Invalid-payment-amount-in-response-MP"
+            in caplog.text
+        )
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Payment.objects.get(payment_id="123456").payment_value is None
+
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
     def test_return_201_and_plan_data_when_everything_ok(
         self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
-    ):  # You stopped here
+    ):
         mock_check.return_value = ""
         mock_mp.return_value = payment_mock_valid
 
@@ -402,6 +498,65 @@ class TestWebhook:
         assert response.data == {"code": "plan_activated"}
         assert Payment.objects.filter(payment_id=payload_webhook["data"]["id"]).exists() is True
         assert Plan.objects.filter(user=valid_user, is_active=True)
+
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook")
+    def test_if_payment_value_was_record(
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid
+    ):
+        mock_check.return_value = ""
+        mock_mp.return_value = payment_mock_valid
+
+        response = api_client.post(self.url, payload_webhook, format="json")
+
+        payment = Payment.objects.get(payment_id="123456")
+        assert payment.payment_value == decimal.Decimal("50.00")
+        assert response.status_code == status.HTTP_201_CREATED
+
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook")
+    def test_when_payment_value_is_None(
+        self, mock_check, mock_mp, api_client, payload_webhook, valid_user, payment_mock_valid, caplog
+    ):
+        mock_check.return_value = ""
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": None,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+        with caplog.at_level(logging.ERROR, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert Payment.objects.get(payment_id="123456").payment_value is None
+        assert f"MP Error: payment_id=123456 value={None} motive=Payment-is-None" in caplog.text
+        assert response.status_code == status.HTTP_201_CREATED
+
+    @pytest.mark.parametrize("unexpected_values", [12.00, 49.00, 479.00])
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_value_is_unexpected_value(
+        self,
+        mock_check,
+        mock_mp,
+        api_client,
+        payload_webhook,
+        valid_user,
+        payment_mock_valid,
+        unexpected_values,
+        caplog,
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": unexpected_values,
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": "mensal"}]},
+        }
+
+        with caplog.at_level(logging.ERROR, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert f"MP Error: payment_id=123456 value={unexpected_values} motive=unexpected-payment-value" in caplog.text
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Plan.objects.filter(user=valid_user).exists()
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")
@@ -433,6 +588,7 @@ class TestWebhook:
         mock_check.return_value = ""
         mock_mp.return_value = {
             "status": "approved",
+            "transaction_amount": 50.00,
             "additional_info": {"items": [{"id": str(valid_user.id), "category_id": inactive_plan.kind_plan}]},
         }
 

@@ -17,3 +17,5 @@ celerybeat-schedule*
 
 .coverage
 htmlcov/
+
+docker-compose.override.yml
