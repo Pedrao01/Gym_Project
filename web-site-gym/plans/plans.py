@@ -11,4 +11,10 @@ PLANS = {
         "description": "Acesso completo à academia · Economia de R$30.00",
         "number_months": 3,
     },
+    "anual": {
+            "title": "Plano Anual",
+            "unit_price": 550,
+            "description": "Acesso completo à academia · Economia de R$289",
+            "number_months": 12,
+        },
 }
