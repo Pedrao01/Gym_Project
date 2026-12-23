@@ -234,7 +234,7 @@ class WebhookView(APIView):
                 if not payment_value.is_finite() or payment_value < 0:
                     raise ValueError
 
-                if payment_value != Decimal(PLANS[plan_kind]["unit_price"]):
+                if payment_value != Decimal(str(PLANS[plan_kind]["unit_price"])):
                     logger.error(
                         "MP Error: payment_id=%s value=%s motive=%s",
                         payment_id,
