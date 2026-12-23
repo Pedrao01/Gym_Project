@@ -385,12 +385,12 @@ class TestWebhook:
         with caplog.at_level(logging.WARNING, logger="plans"):
             response = api_client.post(self.url, payload_webhook, format="json")
 
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data == {"error": "Invalid payment amount in the response (MP)"}
         assert (
             "MP Error: payment_id=123456 value=abc motive=Invalid-payment-amount-in-response-MP"
             in caplog.text
         )
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Payment.objects.get(payment_id="123456").payment_value is None
 
     @pytest.mark.parametrize("invalid_id_user", ["123721", "abc"])
     @patch("plans.views.get_payment_mercadopago")
@@ -411,6 +411,36 @@ class TestWebhook:
         assert response.data == {"error": "User doesn't exists"}
         mock_mp.assert_called_once_with("123456")
 
+    @pytest.mark.parametrize("payment_values", [
+        ("mensal", 50.00), ("trimestral", 120.00),
+    ])
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_payment_values_are_the_same_from_PLANS(
+            self,
+            mock_check,
+            mock_mp,
+            api_client,
+            payload_webhook,
+            valid_user,
+            payment_mock_valid,
+            payment_values,
+            caplog
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": payment_values[1],
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": payment_values[0]}]},
+        }
+        with caplog.at_level(logging.INFO, logger="plans"):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert len(caplog.record_tuples) == 1
+        assert Payment.objects.get(payment_id="123456").payment_value == decimal.Decimal(payment_values[1])
+        assert (f"webhook success: payment_id=123456 user_id={valid_user.id} plan_status={valid_user.plan.is_active}" in
+                caplog.text)
+        assert response.status_code == status.HTTP_201_CREATED
+
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook", return_value="")
     def test_when_payment_value_is_negative(
@@ -426,8 +456,8 @@ class TestWebhook:
             response = api_client.post(self.url, payload_webhook, format="json")
 
         assert "MP Error: payment_id=123456 value=-5 motive=Invalid-payment-amount-in-response-MP" in caplog.text
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data == {"error": "Invalid payment amount in the response (MP)"}
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Payment.objects.get(payment_id="123456").payment_value is None
 
     @pytest.mark.parametrize("invalid_values", ["NaN", "Infinity"])
     @patch("plans.views.get_payment_mercadopago")
@@ -455,8 +485,8 @@ class TestWebhook:
             f"MP Error: payment_id=123456 value={invalid_values} motive=Invalid-payment-amount-in-response-MP" in
             caplog.text
         )
-        assert response.status_code == status.HTTP_200_OK
-        assert response.data == {"error": "Invalid payment amount in the response (MP)"}
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Payment.objects.get(payment_id="123456").payment_value is None
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook")

@@ -13,6 +13,7 @@ from core.exceptions import IdDoesNotExists, MercadoPagoError, PaymentAlreadyUse
 from users.models import User
 
 from .models import Payment, Plan
+from .plans import PLANS
 from .serializers import DaysSerializer, ExpiringPlansSerializer, WebhookPayloadSerializer
 from .services import (
     cancel_plan,
@@ -233,7 +234,7 @@ class WebhookView(APIView):
                 if not payment_value.is_finite() or payment_value < 0:
                     raise ValueError
 
-                if payment_value not in [50.00, 120.00, 480.00]:
+                if payment_value != Decimal(PLANS[plan_kind]["unit_price"]):
                     logger.error(
                         "MP Error: payment_id=%s value=%s motive=%s",
                         payment_id, payment_value, "unexpected-payment-value"
@@ -246,8 +247,7 @@ class WebhookView(APIView):
                     payment_value,
                     "Invalid-payment-amount-in-response-MP",
                 )
-
-                return Response({"error": "Invalid payment amount in the response (MP)"}, status=status.HTTP_200_OK)
+                payment_value = None
         else:
             logger.error(
                 "MP Error: payment_id=%s value=%s motive=%s",
