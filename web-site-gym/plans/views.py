@@ -237,7 +237,9 @@ class WebhookView(APIView):
                 if payment_value != Decimal(PLANS[plan_kind]["unit_price"]):
                     logger.error(
                         "MP Error: payment_id=%s value=%s motive=%s",
-                        payment_id, payment_value, "unexpected-payment-value"
+                        payment_id,
+                        payment_value,
+                        "unexpected-payment-value",
                     )
 
             except (InvalidOperation, TypeError, ValueError):
@@ -249,10 +251,7 @@ class WebhookView(APIView):
                 )
                 payment_value = None
         else:
-            logger.error(
-                "MP Error: payment_id=%s value=%s motive=%s",
-                payment_id, payment_value, "Payment-is-None"
-            )
+            logger.error("MP Error: payment_id=%s value=%s motive=%s", payment_id, payment_value, "Payment-is-None")
         try:
             user = User.objects.get(id=payment_user_id)
         except (ObjectDoesNotExist, ValueError):
