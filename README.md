@@ -21,7 +21,6 @@ A maioria dos projetos de portfólio para de existir no "cadastro de usuário co
   |---|---|---|
   | Mensal | 1 mês | R$ 50,00 |
   | Trimestral | 3 meses | R$ 120,00 |
-  | Anual | 12 meses | R$ 550,00 |
 
 - **Confirmação de pagamento validada no backend** — o servidor consulta o pagamento diretamente na API do Mercado Pago, confere que ele pertence ao usuário autenticado e que está `approved` antes de ativar qualquer plano. A operação é idempotente por `payment_id`
 - **Expiração automática de planos** via tarefa agendada com Celery Beat (execução diária à meia-noite UTC)

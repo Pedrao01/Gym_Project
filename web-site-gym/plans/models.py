@@ -10,14 +10,13 @@ class Plan(models.Model):
     class KindPlan(models.TextChoices):
         MONTHLY = "mensal", "Mensal"
         QUARTERLY = "trimestral", "Trimestral"
-        ANNUAL = "anual", "Anual"
 
     class Status(models.TextChoices):
         ACTIVE = "ativo", "Ativo"
         PENDING = "pendente", "Pendente"
         CANCELLED = "cancelado", "Cancelado"
 
-    kind_plan = models.CharField(max_length=15, choices=KindPlan.choices, null=False, default=Status.PENDING)
+    kind_plan = models.CharField(max_length=15, choices=KindPlan.choices, null=False)
     is_valid = models.BooleanField(default=True, verbose_name="Valido")
     is_active = models.BooleanField(default=True, verbose_name="Ativo")
     create_at = models.DateField(auto_now_add=True)
@@ -34,7 +33,6 @@ class Payment(models.Model):
     class KindPlan(models.TextChoices):
         MONTHLY = "mensal", "Mensal"
         QUARTERLY = "trimestral", "Trimestral"
-        ANNUAL = "anual", "Anual"
 
     payment_id = models.CharField(max_length=20, unique=True, null=False)
     payment_plan_name = models.CharField(max_length=15, choices=KindPlan.choices, null=False)

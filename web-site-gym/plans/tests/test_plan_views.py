@@ -25,6 +25,17 @@ class TestPaymentPlan:
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data == {"error": "❌ Plano já está ativo."}
 
+    @pytest.mark.parametrize(
+        "plan_kind_invalid", [{"kind_plan": "plan_not_existing"}, {"plan": "mensal"}, {"kind_plan": ["mensal"]}]
+    )
+    @patch("plans.views.create_preference")
+    def test_when_kind_plans_is_invalid(self, mock_preference, authenticated_client, valid_user, plan_kind_invalid):
+        response = authenticated_client.post(self.url, plan_kind_invalid, format="json")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data == {"error": "invalid field kind_plan"}
+        mock_preference.assert_not_called()
+
 
 class TestPaymentConfirm:
 
@@ -370,6 +381,26 @@ class TestWebhook:
         assert "webhook ignored: payment_id=123456 motive=not_from_app" in caplog.text
         assert response.data == {"error": "payment is not provide from app"}
         assert response.status_code == status.HTTP_200_OK
+
+    @pytest.mark.parametrize("plan_kind", [("abc", 50.00), ("", "")])
+    @patch("plans.views.get_payment_mercadopago")
+    @patch("plans.views.check_validation_webhook", return_value="")
+    def test_when_plans_kind_from_MP_not_in_PLANS(
+        self, mock_check, mock_mp, api_client, valid_user, payload_webhook, plan_kind, caplog
+    ):
+        mock_mp.return_value = {
+            "status": "approved",
+            "transaction_amount": plan_kind[1],
+            "additional_info": {"items": [{"id": valid_user.id, "category_id": plan_kind[0]}]},
+        }
+
+        with caplog.at_level(logging.ERROR):
+            response = api_client.post(self.url, payload_webhook, format="json")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert Payment.objects.filter(payment_id="123456").count() == 0
+        assert Plan.objects.filter(user=valid_user).count() == 0
+        assert f"Error: payment_id=123456 user_id={valid_user.id} motive=invalid-kind-plan" in caplog.text
 
     @patch("plans.views.get_payment_mercadopago")
     @patch("plans.views.check_validation_webhook", return_value="")

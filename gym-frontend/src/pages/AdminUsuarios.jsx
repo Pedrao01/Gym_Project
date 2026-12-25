@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { listUsers, getAdminStats } from '../services/api';
 
-const PLAN_LABEL = { mensal: 'Mensal', trimestral: 'Trimestral', anual: 'Anual' };
+const PLAN_LABEL = { mensal: 'Mensal', trimestral: 'Trimestral'};
 
 export default function AdminUsuarios() {
   const [users, setUsers] = useState([]);
