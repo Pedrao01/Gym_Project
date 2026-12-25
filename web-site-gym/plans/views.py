@@ -14,7 +14,7 @@ from users.models import User
 
 from .models import Payment, Plan
 from .plans import PLANS
-from .serializers import DaysSerializer, ExpiringPlansSerializer, WebhookPayloadSerializer
+from .serializers import DaysSerializer, ExpiringPlansSerializer, KindPlanSerializer, WebhookPayloadSerializer
 from .services import (
     cancel_plan,
     check_validation_webhook,
@@ -32,15 +32,17 @@ class PlanView(APIView):
 
     def post(self, request) -> Response:
         user = request.user
-        data = request.data
+        data = KindPlanSerializer(data=request.data)
 
         if user_plan_is_active(user):
             return Response({"error": "❌ Plano já está ativo."}, status=status.HTTP_400_BAD_REQUEST)
 
-        else:
-            data = create_preference(data["plan"], user)
+        if not data.is_valid():
+            return Response({"error": "invalid field kind_plan"}, status.HTTP_400_BAD_REQUEST)
 
-            return Response(data, status=status.HTTP_200_OK)
+        data = create_preference(data.validated_data["kind_plan"], user)
+
+        return Response(data, status=status.HTTP_200_OK)
 
 
 #  Rota: /gym/payments/confirm/
@@ -224,6 +226,11 @@ class WebhookView(APIView):
                 "not_from_app",
             )
             return Response({"error": "payment is not provide from app"}, status=status.HTTP_200_OK)
+
+        if plan_kind not in PLANS.keys():
+            logger.error("Error: payment_id=%s user_id=%s motive=%s", payment_id, payment_user_id, "invalid-kind-plan")
+
+            return Response({}, status.HTTP_200_OK)
 
         payment_value = result_payment.get("transaction_amount")
 

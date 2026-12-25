@@ -58,11 +58,11 @@ export const updateProfile = async (username, email, phone_number) => {
   return { ok: r.ok, data: await r.json() };
 };
 
-export const createPayment = async (plan) => {
+export const createPayment = async (kind_plan) => {
   const r = await fetchWithRefresh(`${API_BASE}/gym/plan-payment/`, {
     method: 'POST',
     headers: authHeaders(),
-    body: JSON.stringify({ plan }),
+    body: JSON.stringify({ kind_plan }),
   });
   return { httpStatus: r.status, data: await r.json() };
 };

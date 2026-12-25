@@ -4,8 +4,7 @@ import { pollPaymentConfirmation } from '../utils/pollPaymentConfirmation';
 
 const PLANS = [
   { id: 'mensal', name: 'Mensal', price: 'R$50', period: '/mês', features: 'Acesso completo · Sem fidelidade' },
-  { id: 'trimestral', name: 'Trimestral', price: 'R$120', period: '/3 meses', features: 'Acesso completo · Economia de R$48' },
-  { id: 'anual', name: 'Anual', price: 'R$899', period: '/ano', features: 'Acesso completo · Economia de R$289' },
+  { id: 'trimestral', name: 'Trimestral', price: 'R$120', period: '/3 meses', features: 'Acesso completo · Economia de R$30' },
 ];
 
 export default function Pagamentos() {
@@ -147,7 +146,7 @@ export default function Pagamentos() {
       <div className="bg-white border border-gray-100 rounded-2xl p-5 max-w-lg">
         <p className="text-xs font-medium text-gray-400 uppercase tracking-widest mb-4">Assinar novo plano</p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-5">
           {PLANS.map((plan) => (
             <div
               key={plan.id}

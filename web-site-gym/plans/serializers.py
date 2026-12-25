@@ -42,3 +42,9 @@ class DaysSerializer(serializers.Serializer):
             return value
 
         raise serializers.ValidationError("days outside the range")
+
+
+class KindPlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Plan
+        fields = ["kind_plan"]
