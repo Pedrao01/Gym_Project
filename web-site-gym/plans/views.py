@@ -40,7 +40,7 @@ class PlanView(APIView):
         if not data.is_valid():
             return Response({"error": "invalid field kind_plan"}, status.HTTP_400_BAD_REQUEST)
 
-        data = create_preference(data["plan"], user)
+        data = create_preference(data.validated_data["kind_plan"], user)
 
         return Response(data, status=status.HTTP_200_OK)
 

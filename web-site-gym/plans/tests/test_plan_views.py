@@ -36,6 +36,17 @@ class TestPaymentPlan:
         assert response.data == {"error": "invalid field kind_plan"}
         mock_preference.assert_not_called()
 
+    @pytest.mark.parametrize("plan_kind", ["mensal", "trimestral"])
+    @patch("plans.views.create_preference")
+    def test_return_200_OK_and_preference_created(self, mock_preference, authenticated_client, valid_user, plan_kind):
+        mock_preference.return_value = {"init_point": "https://mercadopago.com.br"}
+
+        response = authenticated_client.post(self.url, {"kind_plan": plan_kind}, format="json")
+
+        mock_preference.assert_called_once_with(plan_kind, valid_user)
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data == {"init_point": "https://mercadopago.com.br"}
+
 
 class TestPaymentConfirm:
 
