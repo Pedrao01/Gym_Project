@@ -21,6 +21,7 @@ from .services import (
     confirm_payment,
     create_preference,
     get_payment_mercadopago,
+    payments_data_of_month,
     user_plan_is_active,
 )
 
@@ -368,3 +369,12 @@ class ExpiringPlansView(generics.ListAPIView):
         )
 
         return queryset
+
+
+class MonthlyPaymentsSummaryView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        result = payments_data_of_month()
+
+        return Response(result, status.HTTP_200_OK)

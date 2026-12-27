@@ -14,6 +14,7 @@ from plans.services import (
     create_payment,
     create_plan,
     get_payment_mercadopago,
+    payments_data_of_month,
     update_next_payment,
     update_plan,
     user_plan_is_active,
@@ -187,3 +188,44 @@ def test_get_payment_mercadopago_raises_MPUnavailable(mock_mp_get, mp_status):
         get_payment_mercadopago(123456)
 
     assert str(mp_status) in str(e.value)
+
+
+def test_payments_data_of_month_returns_body(create_5_payments):
+    month = timezone.localdate().strftime("%Y-%m")
+
+    result = payments_data_of_month()
+
+    assert result == {
+        "month": month,
+        "total": "220.00",
+        "payment_count": 3,
+        "payment_without_value": 0,
+    }
+
+
+def test_payments_data_of_month_when_at_least_one_payment_value_is_none(
+    create_5_payments_and_payment_value_from_one_is_none,
+):
+    month = timezone.localdate().strftime("%Y-%m")
+
+    result = payments_data_of_month()
+
+    assert result == {
+        "month": month,
+        "total": "170.00",
+        "payment_count": 2,
+        "payment_without_value": 1,
+    }
+
+
+def test_when_the_month_is_empty(db):
+    month = timezone.localdate().strftime("%Y-%m")
+
+    result = payments_data_of_month()
+
+    assert result == {
+        "month": month,
+        "total": "0.00",
+        "payment_count": 0,
+        "payment_without_value": 0,
+    }

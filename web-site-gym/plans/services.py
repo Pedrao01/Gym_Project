@@ -5,6 +5,8 @@ from dateutil.relativedelta import relativedelta
 from decouple import config
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
+from django.db.models import Count, DecimalField, Q, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from mercadopago.webhook import WebhookSignatureValidator
 from requests.exceptions import RequestException
@@ -170,3 +172,26 @@ def check_validation_webhook(request):
         request.query_params.get("data.id"),
         secret,
     )
+
+
+def payments_data_of_month():
+    today = timezone.localdate()
+    start = today.replace(day=1)
+    end = start + relativedelta(months=1)
+
+    stats = Payment.objects.filter(payment_date__gte=start, payment_date__lt=end).aggregate(
+        total=Coalesce(Sum("payment_value"), Value(decimal.Decimal("0.00")), output_field=DecimalField()),
+        payment_count=Count("id", filter=Q(payment_value__isnull=False)),
+        payment_without_value=Count("id", filter=Q(payment_value__isnull=True)),
+    )
+
+    total = stats["total"].quantize(decimal.Decimal("0.01"))
+
+    data = {
+        "month": today.strftime("%Y-%m"),
+        "total": str(total),
+        "payment_count": stats["payment_count"],
+        "payment_without_value": stats["payment_without_value"],
+    }
+
+    return data

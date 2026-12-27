@@ -913,3 +913,29 @@ class TestExpiringPlans:
 
         ids = [item["id"] for item in response.data]
         assert (plan.id in ids) is expected_in_list
+
+
+class TestPaymentsOfMonth:
+
+    url = reverse("payments-of-month")
+
+    def test_return_401_unauthorized(self, api_client):
+        response = api_client.get(self.url)
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_return_403_forbidden(self, authenticated_client):
+        response = authenticated_client.get(self.url)
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_return_payments(self, authenticated_admin, create_5_payments):
+        month = timezone.localdate().strftime("%Y-%m")
+
+        response = authenticated_admin.get(self.url)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["month"] == month
+        assert response.data["total"] == "220.00"
+        assert response.data["payment_count"] == 3
+        assert response.data["payment_without_value"] == 0

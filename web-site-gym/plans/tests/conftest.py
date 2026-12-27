@@ -197,3 +197,63 @@ def plan_expiring_today_and_tomorrow(db):
         plans.append(plan)
 
     return plans
+
+
+@pytest.fixture
+def create_payments(db, create_five_users):
+    def _calc(plans):
+        payments = []
+        plan = plans
+        start = timezone.localdate().replace(day=1)
+        datas = [
+            start,
+            start - relativedelta(days=1),
+            start + relativedelta(months=1) - relativedelta(days=1),
+            start + relativedelta(months=1),
+            start + relativedelta(days=5),
+        ]
+        for i in range(0, 5):
+            payment = Payment.objects.create(
+                payment_id=f"12345{i}",
+                payment_plan_name=plan[i][0],
+                payment_value=plan[i][1],
+                user=create_five_users[i],
+            )
+            payment.payment_date = datas[i]
+            payment.save()
+
+            payments.append(payment)
+
+        return payments
+
+    return _calc
+
+
+@pytest.fixture
+def create_5_payments(create_payments):
+    result = create_payments(
+        [
+            ("trimestral", "120.00"),
+            ("mensal", "50.00"),
+            ("mensal", "50.00"),
+            ("trimestral", "120.00"),
+            ("mensal", "50.00"),
+        ]
+    )
+
+    return result
+
+
+@pytest.fixture
+def create_5_payments_and_payment_value_from_one_is_none(db, create_payments):
+    result = create_payments(
+        [
+            ("trimestral", "120.00"),
+            ("mensal", "50.00"),
+            ("mensal", None),
+            ("trimestral", "120.00"),
+            ("mensal", "50.00"),
+        ]
+    )
+
+    return result
