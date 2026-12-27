@@ -19,7 +19,15 @@ from django.contrib import admin
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from plans.views import ExpiringPlansView, PaymentConfirmView, PlanCancelView, PlanStatusView, PlanView, WebhookView
+from plans.views import (
+    ExpiringPlansView,
+    MonthlyPaymentsSummaryView,
+    PaymentConfirmView,
+    PlanCancelView,
+    PlanStatusView,
+    PlanView,
+    WebhookView,
+)
 from users.views import (
     CreateUserViews,
     ListUsersView,
@@ -42,4 +50,5 @@ urlpatterns = [
     path("gym/admin/stats/", StatsView.as_view(), name="admin-stats"),
     path("gym/admin/users/", ListUsersView.as_view(), name="list-users"),
     path("gym/admin/expiring-plans/", ExpiringPlansView.as_view(), name="expiring-plans"),
+    path("gym/admin/payments-of-month/", MonthlyPaymentsSummaryView.as_view(), name="payments-of-month"),
 ]
