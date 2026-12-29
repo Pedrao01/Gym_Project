@@ -26,6 +26,7 @@ from plans.views import (
     PlanCancelView,
     PlanStatusView,
     PlanView,
+    RecentPaymentsView,
     WebhookView,
 )
 from users.views import (
@@ -51,4 +52,5 @@ urlpatterns = [
     path("gym/admin/users/", ListUsersView.as_view(), name="list-users"),
     path("gym/admin/expiring-plans/", ExpiringPlansView.as_view(), name="expiring-plans"),
     path("gym/admin/payments-of-month/", MonthlyPaymentsSummaryView.as_view(), name="payments-of-month"),
+    path("gym/admin/recent-payments/", RecentPaymentsView.as_view(), name="recent-payments"),
 ]
