@@ -14,7 +14,13 @@ from users.models import User
 
 from .models import Payment, Plan
 from .plans import PLANS
-from .serializers import DaysSerializer, ExpiringPlansSerializer, KindPlanSerializer, WebhookPayloadSerializer
+from .serializers import (
+    DaysSerializer,
+    ExpiringPlansSerializer,
+    KindPlanSerializer,
+    PaginatorRecentPaymentsSerializer,
+    WebhookPayloadSerializer,
+)
 from .services import (
     cancel_plan,
     check_validation_webhook,
@@ -378,3 +384,13 @@ class MonthlyPaymentsSummaryView(APIView):
         result = payments_data_of_month()
 
         return Response(result, status.HTTP_200_OK)
+
+
+class RecentPaymentsView(generics.ListAPIView):
+    permission_classes = [IsAdminUser]
+    serializer_class = PaginatorRecentPaymentsSerializer
+
+    def get_queryset(self):
+        query_set = Payment.objects.all().select_related("user").order_by("-payment_date", "-id")
+
+        return query_set

@@ -257,3 +257,56 @@ def create_5_payments_and_payment_value_from_one_is_none(db, create_payments):
     )
 
     return result
+
+
+@pytest.fixture
+def create_3_payments(db, create_five_users):
+    def _calc(days):
+        payments = []
+        start = timezone.localdate().replace(day=1)
+
+        for i in range(0, 3):
+            payment = Payment.objects.create(
+                payment_id=f"12345{i}",
+                payment_plan_name="mensal",
+                payment_value="50.00",
+                user=create_five_users[i],
+            )
+            payment.payment_date = start + relativedelta(days=days[i])
+            payment.save()
+            payments.append(payment)
+        return payments
+
+    return _calc
+
+
+@pytest.fixture
+def create_12_payments(db):
+    payments = []
+
+    for i in range(0, 12):
+        user = User.objects.create_user(
+            username=f"user{i}",
+            email=f"user{i}@gmail.com",
+            phone_number=f"9999998{i}",
+            password="123456",
+        )
+        payment = Payment.objects.create(
+            payment_id=f"12345{i}", payment_plan_name="mensal", payment_value="50.00", user=user
+        )
+        payment.payment_date = timezone.localdate().replace(day=1)
+        payment.save()
+        payments.append(payment)
+
+    return payments
+
+
+@pytest.fixture
+def create_payment(db, create_five_users):
+    def _calc(payment_value):
+        payment = Payment.objects.create(
+            payment_id="123456", payment_plan_name="mensal", payment_value=payment_value, user=create_five_users[0]
+        )
+        return payment
+
+    return _calc

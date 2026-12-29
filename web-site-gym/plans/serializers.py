@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from users.models import User
 
-from .models import Plan
+from .models import Payment, Plan
 
 
 class PlanSerializer(serializers.ModelSerializer):
@@ -48,3 +48,17 @@ class KindPlanSerializer(serializers.ModelSerializer):
     class Meta:
         model = Plan
         fields = ["kind_plan"]
+
+
+class UserToPaginator(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "username"]
+
+
+class PaginatorRecentPaymentsSerializer(serializers.ModelSerializer):
+    user = UserToPaginator(read_only=True)
+
+    class Meta:
+        model = Payment
+        fields = ["id", "payment_id", "payment_plan_name", "payment_value", "payment_date", "user"]

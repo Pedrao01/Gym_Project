@@ -3,9 +3,11 @@ import hashlib
 import hmac
 import logging
 from datetime import timedelta
+from operator import attrgetter
 from unittest.mock import patch
 
 import pytest
+from dateutil.relativedelta import relativedelta
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -939,3 +941,104 @@ class TestPaymentsOfMonth:
         assert response.data["total"] == "220.00"
         assert response.data["payment_count"] == 3
         assert response.data["payment_without_value"] == 0
+
+
+class TestRecentPayments:
+
+    url = reverse("recent-payments")
+
+    def test_return_401_unauthorized(self, api_client):
+        response = api_client.get(self.url)
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_return_403_forbidden(self, authenticated_client):
+        response = authenticated_client.get(self.url)
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_return_payments_paginated(self, authenticated_admin, create_5_payments):
+        response = authenticated_admin.get(self.url)
+
+        item = response.data["results"][0]
+        assert set(item.keys()) == {"id", "payment_date", "payment_id", "payment_plan_name", "payment_value", "user"}
+        assert set(item["user"].keys()) == {"id", "username"}
+        assert response.status_code == status.HTTP_200_OK
+
+    @pytest.mark.parametrize("payment_value", ["50.00", None])
+    def test_data_of_pagination(self, authenticated_admin, create_payment, payment_value):
+        payment = create_payment(payment_value)
+
+        response = authenticated_admin.get(self.url)
+
+        data = response.data["results"]
+
+        assert data[0] == {
+            "id": payment.id,
+            "payment_id": payment.payment_id,
+            "payment_plan_name": payment.payment_plan_name,
+            "payment_value": payment_value,
+            "payment_date": str(payment.payment_date),
+            "user": {"id": payment.user.id, "username": payment.user.username},
+        }
+
+    def test_if_data_is_ordered_by_payment_data(self, authenticated_admin, create_3_payments):
+        create_3_payments([3, 5, 2])
+        start = timezone.localdate().replace(day=1)
+        dates = [
+            str(start + relativedelta(days=5)),
+            str(start + relativedelta(days=3)),
+            str(start + relativedelta(days=2)),
+        ]
+
+        response = authenticated_admin.get(self.url)
+
+        results = response.data["results"]
+        results_dates = [item["payment_date"] for item in results]
+
+        assert results_dates == dates
+
+    def test_if_data_order_by_id_when_data_is_the_same(self, authenticated_admin, create_3_payments):
+        payments = create_3_payments([2, 8, 2])
+        payments_in_order = sorted(payments, key=attrgetter("payment_date", "id"), reverse=True)
+        start = timezone.localdate().replace(day=1)
+        dates = [
+            str(start + relativedelta(days=8)),
+            str(start + relativedelta(days=2)),
+            str(start + relativedelta(days=2)),
+        ]
+
+        response = authenticated_admin.get(self.url)
+        payments_id = [payment.id for payment in payments_in_order]
+        results = [item["id"] for item in response.data["results"]]
+        results_dates = [item["payment_date"] for item in response.data["results"]]
+
+        assert results_dates == dates
+        assert payments_id == results
+
+    def test_without_n_plus_1(self, authenticated_admin, create_5_payments, django_assert_max_num_queries):
+        with django_assert_max_num_queries(4):
+            authenticated_admin.get(self.url)
+
+    def test_pagination_of_view(self, authenticated_admin, create_12_payments):
+        response = authenticated_admin.get(self.url)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["count"] == 12
+        assert response.data["next"] is not None
+        assert response.data["previous"] is None
+        assert len(response.data["results"]) == 10
+
+        response_page_2 = authenticated_admin.get(response.data["next"])
+
+        assert response_page_2.status_code == status.HTTP_200_OK
+        assert response_page_2.data["next"] is None
+        assert response_page_2.data["previous"] is not None
+        assert len(response_page_2.data["results"]) == 2
+
+        payments_id = [p.id for p in sorted(create_12_payments, key=attrgetter("id"), reverse=True)]
+        ids = [item["id"] for item in response.data["results"]] + [
+            item["id"] for item in response_page_2.data["results"]
+        ]
+
+        assert ids == payments_id
