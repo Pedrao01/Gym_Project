@@ -832,9 +832,10 @@ class TestExpiringPlans:
     def test_return_list_of_users_in_order_by_expected_payment_and_id(
         self, authenticated_admin, three_expired_plans_in_the_same_day
     ):
+        plans = three_expired_plans_in_the_same_day(5, True)
         response = authenticated_admin.get(self.url)
 
-        id_users = [item.user.id for item in three_expired_plans_in_the_same_day]
+        id_users = [item.user.id for item in plans]
         resulted = [item["user"]["id"] for item in response.data]
 
         assert resulted == sorted(id_users)
@@ -1042,3 +1043,134 @@ class TestRecentPayments:
         ]
 
         assert ids == payments_id
+
+
+class TestExpiredPlansView:
+
+    url = reverse("expired-plans")
+
+    def test_return_401_unauthorized(self, api_client):
+        response = api_client.get(self.url)
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+    def test_return_403_forbidden(self, authenticated_client):
+        response = authenticated_client.get(self.url)
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_return_expired_plans_data(self, authenticated_admin, expired_plans):
+        expired_plans([1, 7, 2, 4, 3])
+        response = authenticated_admin.get(self.url)
+
+        items = response.data[0]
+        user_items = items["user"]
+
+        assert response.status_code == status.HTTP_200_OK
+        assert set(items.keys()) == {"id", "kind_plan", "expected_payment", "user"}
+        assert set(user_items.keys()) == {"id", "username", "phone_number", "email"}
+
+    def test_return_data_in_descending_order_by_expected_payment(self, authenticated_admin, expired_plans):
+        expired_plans = expired_plans([2, 6, 3, 1, 7])
+
+        response = authenticated_admin.get(self.url)
+
+        expected_payment = [item["expected_payment"] for item in response.data]
+        dates = [
+            str(item.expected_payment)
+            for item in sorted(expired_plans, key=attrgetter("expected_payment"), reverse=True)
+        ]
+
+        assert response.status_code == status.HTTP_200_OK
+        assert expected_payment == dates
+
+    def test_return_data_in_descending_order_by_id_when_expected_payment_is_the_same(
+        self, authenticated_admin, expired_plans
+    ):
+        plans = expired_plans([7, 2, 2, 5, 1])
+        plans_in_order = sorted(plans, key=attrgetter("expected_payment", "user.id"), reverse=True)
+
+        response = authenticated_admin.get(self.url)
+        data = response.data
+        response_ids = [item["user"]["id"] for item in data]
+
+        ids = [item.user.id for item in plans_in_order]
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response_ids == ids
+
+    @pytest.mark.parametrize("days", [-5, 13, 999999, 0, 11])
+    def test_when_days_query_params_is_outside_the_range(self, authenticated_admin, days):
+        response = authenticated_admin.get(self.url, {"days": days})
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "days outside the range" in response.data["days"]
+
+    @pytest.mark.parametrize("days", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    @pytest.mark.django_db
+    def test_when_days_query_params_is_inside_of_range(self, authenticated_admin, create_five_users, days):
+        Plan.objects.create(
+            user=create_five_users[0],
+            kind_plan="mensal",
+            is_valid=False,
+            expected_payment=timezone.localdate() - timedelta(days=days),
+        )
+
+        response = authenticated_admin.get(self.url, {"days": days})
+        item_0 = response.data[0]
+
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.data) == 1
+        assert set(item_0.keys()) == {"id", "kind_plan", "expected_payment", "user"}
+        assert set(item_0["user"].keys()) == {"id", "username", "phone_number", "email"}
+
+    @pytest.mark.django_db
+    def test_default_value_of_days_query_params(self, authenticated_admin, create_five_users):
+        plan_7_days = Plan.objects.create(
+            user=create_five_users[0],
+            kind_plan="mensal",
+            is_valid=False,
+            expected_payment=timezone.localdate() - timedelta(days=7),
+        )
+        plan_8_days = Plan.objects.create(
+            user=create_five_users[1],
+            kind_plan="mensal",
+            is_valid=False,
+            expected_payment=timezone.localdate() - timedelta(8),
+        )
+
+        response = authenticated_admin.get(self.url)
+
+        ids = [item["id"] for item in response.data]
+
+        assert plan_7_days.id in ids
+        assert plan_8_days.id not in ids
+
+    @pytest.mark.parametrize(
+        "offset, is_valid, expected_in_list",
+        [
+            (10, False, True),
+            (11, False, False),
+            (0, False, True),
+            (-1, False, False),
+            (2, True, False),
+            (None, True, False),
+            (None, False, False)
+        ]
+    )
+    def test_expiring_window_boundaries(
+            self, authenticated_admin, offset, is_valid, expected_in_list, create_five_users
+    ):
+        expected_payment = None if offset is None else timezone.localdate() - timedelta(days=offset)
+        plan = Plan.objects.create(
+            kind_plan="mensal",
+            is_valid=is_valid,
+            expected_payment=expected_payment,
+            user=create_five_users[0],
+        )
+
+        response = authenticated_admin.get(self.url, {"days": 10})
+
+        ids = [item["id"] for item in response.data]
+
+        assert (plan.id in ids) is expected_in_list

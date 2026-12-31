@@ -16,6 +16,7 @@ from .models import Payment, Plan
 from .plans import PLANS
 from .serializers import (
     DaysSerializer,
+    ExpiredPlansSerializer,
     ExpiringPlansSerializer,
     KindPlanSerializer,
     PaginatorRecentPaymentsSerializer,
@@ -372,6 +373,26 @@ class ExpiringPlansView(generics.ListAPIView):
             )
             .select_related("user")
             .order_by("expected_payment", "user__id")
+        )
+
+        return queryset
+
+
+class ExpiredPlansView(generics.ListAPIView):
+    permission_classes = [IsAdminUser]
+    serializer_class = ExpiredPlansSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        query_params = self.request.query_params
+        serializer_days = DaysSerializer(data=query_params)
+        serializer_days.is_valid(raise_exception=True)
+        today = timezone.localdate()
+        limit = today - timedelta(days=serializer_days.validated_data["days"])
+        queryset = (
+            Plan.objects.filter(is_valid=False, expected_payment__range=(limit, today))
+            .select_related("user")
+            .order_by("-expected_payment", "-user__id")
         )
 
         return queryset
