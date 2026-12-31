@@ -20,6 +20,7 @@ from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from plans.views import (
+    ExpiredPlansView,
     ExpiringPlansView,
     MonthlyPaymentsSummaryView,
     PaymentConfirmView,
@@ -53,4 +54,5 @@ urlpatterns = [
     path("gym/admin/expiring-plans/", ExpiringPlansView.as_view(), name="expiring-plans"),
     path("gym/admin/payments-of-month/", MonthlyPaymentsSummaryView.as_view(), name="payments-of-month"),
     path("gym/admin/recent-payments/", RecentPaymentsView.as_view(), name="recent-payments"),
+    path("gym/admin/expired-plans/", ExpiredPlansView.as_view(), name="expired-plans"),
 ]

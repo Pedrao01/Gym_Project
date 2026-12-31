@@ -62,3 +62,11 @@ class PaginatorRecentPaymentsSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ["id", "payment_id", "payment_plan_name", "payment_value", "payment_date", "user"]
+
+
+class ExpiredPlansSerializer(serializers.ModelSerializer):
+    user = UserBaseSerializer(read_only=True)
+
+    class Meta:
+        model = Plan
+        fields = ["id", "kind_plan", "expected_payment", "user"]

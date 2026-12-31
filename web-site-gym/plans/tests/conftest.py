@@ -122,23 +122,28 @@ def three_invalid_plans(db, create_five_users):
 
 @pytest.fixture
 def three_expired_plans_in_the_same_day(db):
-    users = []
-    plans = []
-    days = 5
+    def _calc(days, state):
+        users = []
+        plans = []
 
-    for i in range(0, 3):
-        user = User.objects.create_user(
-            username=f"user{i}", email=f"user{i}@gmail.com", phone_number=f"999998{i}", password="12345678"
-        )
-        users.append(user)
+        for i in range(0, 3):
+            user = User.objects.create_user(
+                username=f"user{i}", email=f"user{i}@gmail.com", phone_number=f"999998{i}", password="12345678"
+            )
+            users.append(user)
 
-    for user in reversed(users):
-        plan = Plan.objects.create(
-            user=user, kind_plan="mensal", expected_payment=timezone.localdate() + timedelta(days=days)
-        )
-        plans.append(plan)
+        for user in reversed(users):
+            plan = Plan.objects.create(
+                user=user,
+                kind_plan="mensal",
+                expected_payment=timezone.localdate() + timedelta(days=days),
+                is_valid=state,
+            )
+            plans.append(plan)
 
-    return plans
+        return plans
+
+    return _calc
 
 
 @pytest.fixture
@@ -308,5 +313,20 @@ def create_payment(db, create_five_users):
             payment_id="123456", payment_plan_name="mensal", payment_value=payment_value, user=create_five_users[0]
         )
         return payment
+
+    return _calc
+
+
+@pytest.fixture
+def expired_plans(db, five_plans_with_invalid_date):
+    def _calc(days: list):
+
+        for i, plan in enumerate(five_plans_with_invalid_date):
+            plan.expected_payment = timezone.localdate() - timedelta(days=days[i])
+            plan.is_active = False
+            plan.is_valid = False
+            plan.save()
+
+        return five_plans_with_invalid_date
 
     return _calc
