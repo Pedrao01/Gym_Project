@@ -1155,11 +1155,11 @@ class TestExpiredPlansView:
             (-1, False, False),
             (2, True, False),
             (None, True, False),
-            (None, False, False)
-        ]
+            (None, False, False),
+        ],
     )
     def test_expiring_window_boundaries(
-            self, authenticated_admin, offset, is_valid, expected_in_list, create_five_users
+        self, authenticated_admin, offset, is_valid, expected_in_list, create_five_users
     ):
         expected_payment = None if offset is None else timezone.localdate() - timedelta(days=offset)
         plan = Plan.objects.create(
