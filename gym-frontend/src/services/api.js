@@ -112,6 +112,41 @@ export const listUsers = async (page = 1, search = '') => {
   return { ok: r.ok, data: await r.json() };
 };
 
+export const getMonthlyPayments = async () => {
+  const r = await fetchWithRefresh(`${API_BASE}/gym/admin/payments-of-month/`, {
+    method: 'GET',
+    headers: authHeaders(),
+  });
+  return { ok: r.ok, data: await r.json() };
+};
+
+export const getRecentPayments = async (page = 1) => {
+  const params = new URLSearchParams({ page });
+  const r = await fetchWithRefresh(`${API_BASE}/gym/admin/recent-payments/?${params}`, {
+    method: 'GET',
+    headers: authHeaders(),
+  });
+  return { ok: r.ok, data: await r.json() };
+};
+
+export const getExpiringPlans = async (days = 7) => {
+  const params = new URLSearchParams({ days });
+  const r = await fetchWithRefresh(`${API_BASE}/gym/admin/expiring-plans/?${params}`, {
+    method: 'GET',
+    headers: authHeaders(),
+  });
+  return { ok: r.ok, data: await r.json() };
+};
+
+export const getExpiredPlans = async (days = 7) => {
+  const params = new URLSearchParams({ days });
+  const r = await fetchWithRefresh(`${API_BASE}/gym/admin/expired-plans/?${params}`, {
+    method: 'GET',
+    headers: authHeaders(),
+  });
+  return { ok: r.ok, data: await r.json() };
+};
+
 // ── Auth ───────────────────────────────────────────────
 
 export const refreshToken = async () => {
