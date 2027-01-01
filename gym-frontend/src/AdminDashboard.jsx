@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
 import AdminUsuarios from './pages/AdminUsuarios';
 import { logout, getProfile } from './services/api';
+import AdminVisaoGeral from './pages/AdminVisaoGeral';
 
 const NAV = [
   { id: 'usuarios', label: 'Usuários', icon: '👥' },
+  { id: 'visao-geral', label: 'Visão geral', icon: '📊' },
 ];
 
 export default function AdminDashboard() {
-  const [page, setPage] = useState('usuarios');
+  const [page, setPage] = useState('visao-geral');
   const [admin, setAdmin] = useState(null);
 
   useEffect(() => {
@@ -79,6 +81,7 @@ export default function AdminDashboard() {
 
       <main className="flex-1 p-8 min-w-0">
         {page === 'usuarios' && <AdminUsuarios />}
+        {page === 'visao-geral' && <AdminVisaoGeral />}
       </main>
     </div>
   );
