@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Plan, Payment
+from .models import Payment, Plan
 
 # Register your models here.
 admin.site.register(Plan)
